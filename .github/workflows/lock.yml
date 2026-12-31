@@ -1,9 +1,6 @@
 name: Lock closed stale issue
 
-on:
-  issues:
-    types: [closed]
-
+on: workflow_dispatch
 jobs:
   lock:
     if: github.event.label.name == 'closed-no-issue-activity'
