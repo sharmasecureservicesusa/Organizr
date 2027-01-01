@@ -9935,7 +9935,7 @@ var Scroller = FC.Scroller = Class.extend({
 
 
 	renderEl: function() {
-		return (this.scrollEl = $('<div style="ovnerflow:auto !important" class="fc-scroller" data-simplebar data-simplebar-force-enabled="true" data-simplebar-autohide="false" ></div>'));
+		return (this.scrollEl = $('<div style="ovnerflow:auto !important" class="fc-scroller"></div>'));
 	},
 
 
@@ -11010,6 +11010,8 @@ function Calendar_constructor(element, overrides) {
 
 		ignoreWindowResize--;
 		inlineLoad();
+
+		$('.fc-scroller').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
 	}
 
 
@@ -11232,14 +11234,15 @@ function Calendar_constructor(element, overrides) {
 	function prev() {
 		date = currentView.computePrevDate(date);
 		renderView();
-        new SimpleBar($('.fc-scroller')[0]);
+		$('.fc-scroller').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
+
 	}
 
 
 	function next() {
 		date = currentView.computeNextDate(date);
 		renderView();
-        new SimpleBar($('.fc-scroller')[0]);
+		$('.fc-scroller').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
 	}
 
 
@@ -14557,8 +14560,29 @@ var ListViewGrid = Grid.extend({
 		}
 		titleHtml =
 			'<span class="fc-title">' +
-				(htmlEscape(event.title || '') || '&nbsp;') + // we always want one line of height
+			(htmlEscape(event.title || '') || '&nbsp;') + // we always want one line of height
 			'</span>';
+		switch(event.imagetypeFilter){
+			case 'tv':
+				titleHtml = titleHtml + '<br/><small class="fc-title m-l-5">' +
+					(htmlEscape(event.details.bottomTitle || '') || '&nbsp;') + // we always want one line of height
+					'</small>';
+				break;
+			case 'music':
+				titleHtml = titleHtml + '<br/><small class="fc-title m-l-5">' +
+					(htmlEscape(event.details.topTitle || '') || '&nbsp;') + // we always want one line of height
+					'</small>';
+				break;
+			case 'film':
+				titleHtml = titleHtml + '<br/><small class="fc-title m-l-5">' +
+					(htmlEscape(event.details.studio || '') || '&nbsp;') + // we always want one line of height
+					'</small>';
+				break;
+			default:
+				titleHtml = titleHtml + '<br/><small class="fc-title m-l-5">' +
+					(htmlEscape('' || '') || '&nbsp;') + // we always want one line of height
+					'</small>';
+		}
         imageHtml =
 			'<span class="fc-status '+ event.bgColor +'"></span><span class="fc-image"><i class="fa fa-' +
 				(htmlEscape(event.imagetype || '') || '&nbsp;') + // we always want one line of height

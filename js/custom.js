@@ -14,6 +14,10 @@ $(document).ready(function () {
         message('Clipboard',e.text,activeInfo.settings.notifications.position,'#FFF','info','5000');
         e.clearSelection();
     });
+	internalClipboard.on('success', function(e) {
+		message('Clipboard',e.text,activeInfo.settings.notifications.position,'#FFF','info','5000');
+		e.clearSelection();
+	});
     "use strict";
     var body = $("body");
 
@@ -143,8 +147,12 @@ function pageLoad(){
         }
         myLazyLoad.update();
     });
-	new SimpleBar($('#page-wrapper')[0]);
-
+	$('#page-wrapper').overlayScrollbars({ scrollbars : { autoHide: "move"}});
+	$('.default-scroller').overlayScrollbars({ scrollbars : { autoHide: "scroll"}});
+	$('.nav-bar-rtl').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
+	$('.inbox-center').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
+	$('.mailbox').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
+	$('.fc-scroller').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
     /* ===== Tooltip Initialization ===== */
 
     $(function () {
@@ -264,14 +272,6 @@ $('.slimscrollsidebar').slimScroll({
     size: "6px",
     color: 'rgba(0,0,0,0.5)'
 });
-if(bowser.mobile !== true){
-    $('.inbox-center').slimScroll({
-        height: '100%',
-        position: 'right',
-        size: "5px",
-        color: '#dcdcdc'
-    });
-}
 $(".navbar-toggle").on("click", function () {
     $(".navbar-toggle i").toggleClass("ti-menu").addClass("ti-close");
 });
@@ -331,6 +331,7 @@ function doneTypingMediaSearch () {
 				    size: "5px",
 				    color: '#dcdcdc'
 			    });
+			    //$('.resultBox-inside').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
 		    }
 	    }catch(e) {
 		    organizrCatchError(e,data);
@@ -477,6 +478,8 @@ $(document).on("click", ".editGroup", function () {
 	organizrAPI2('PUT','api/v2/groups/' + info.id,info,true).success(function(data) {
 		try {
 			var response = data.response;
+			$('.groupIconImageList').val(null).trigger('change');
+			$('.groupIconIconList').val(null).trigger('change');
 		}catch(e) {
 			organizrCatchError(e,data);
 		}
@@ -553,6 +556,8 @@ $(document).on("click", ".addNewGroup", function () {
 	organizrAPI2('POST','api/v2/groups',info,true).success(function(data) {
 		try {
 			var response = data.response;
+			$('.groupIconImageList').val(null).trigger('change');
+			$('.groupIconIconList').val(null).trigger('change');
 			message(response.message,'',activeInfo.settings.notifications.position,"#FFF","success","5000");
 			if(callbacks){ callbacks.fire(); }
 			clearForm('#new-group-form');
@@ -674,8 +679,25 @@ $(document).on("click", ".deleteUser", function () {
         }
     });
 });
-// CHANGE TAB GROUP
-$(document).on("change", ".tabGroupSelect", function (event) {
+// CHANGE TAB GROUP MIN
+$(document).on("change", ".tabGroupSelectMax", function (event) {
+	var id = $(this).parent().parent().attr("data-id");
+	var groupID = $(this).find("option:selected").val();
+	var callbacks = $.Callbacks();
+	organizrAPI2('PUT','api/v2/tabs/' + id, {"group_id_max":groupID},true).success(function(data) {
+		try {
+			var response = data.response;
+		}catch(e) {
+			organizrCatchError(e,data);
+		}
+		message('Tab Group Max Updated',response.message,activeInfo.settings.notifications.position,"#FFF","success","5000");
+		if(callbacks){ callbacks.fire(); }
+	}).fail(function(xhr) {
+		OrganizrApiError(xhr, 'Tab Group Error');
+	});
+});
+// CHANGE TAB GROUP MAX
+$(document).on("change", ".tabGroupSelectMin", function (event) {
 	var id = $(this).parent().parent().attr("data-id");
 	var groupID = $(this).find("option:selected").val();
 	var callbacks = $.Callbacks();
@@ -685,7 +707,7 @@ $(document).on("change", ".tabGroupSelect", function (event) {
 		}catch(e) {
 			organizrCatchError(e,data);
 		}
-		message('Tab Group Updated',response.message,activeInfo.settings.notifications.position,"#FFF","success","5000");
+		message('Tab Group Min Updated',response.message,activeInfo.settings.notifications.position,"#FFF","success","5000");
 		if(callbacks){ callbacks.fire(); }
 	}).fail(function(xhr) {
 		OrganizrApiError(xhr, 'Tab Group Error');
@@ -793,6 +815,23 @@ $(document).on("change", ".preloadSwitch", function () {
 		OrganizrApiError(xhr, 'Tab Preload Error');
 	});
 });
+// CHANGE ADD TO ADMIN TAB
+$(document).on("change", ".addToAdminSwitch", function () {
+	var id = $(this).parent().parent().attr("data-id");
+	var data = $(this).prop("checked") ? 1 : 0;
+	var callbacks = $.Callbacks();
+	organizrAPI2('PUT','api/v2/tabs/' + id, {"add_to_admin":data},true).success(function(data) {
+		try {
+			var response = data.response;
+		}catch(e) {
+			organizrCatchError(e,data);
+		}
+		message('Tab Add To Admin Updated',response.message,activeInfo.settings.notifications.position,"#FFF","success","5000");
+		if(callbacks){ callbacks.fire(); }
+	}).fail(function(xhr) {
+		OrganizrApiError(xhr, 'Tab Add To Admin Error');
+	});
+});
 // CHANGE DEFAULT TAB
 $(document).on("change", ".defaultSwitch", function () {
 	var id = $(this).parent().parent().parent().attr("data-id");
@@ -853,6 +892,8 @@ function convertMinutesToMs(minutes){
 $(document).on("click", ".editTab", function () {
     var originalTabName = $('#originalTabName').html();
     var tabInfo = $('#edit-tab-form').serializeToJSON();
+    let tabNameLower = tabInfo.name.toLowerCase();
+    let originalTabNameLower = originalTabName.toLowerCase();
     if (typeof tabInfo.id == 'undefined' || tabInfo.id == '') {
         message('Edit Tab Error',' Could not get Tab ID',activeInfo.settings.notifications.position,'#FFF','error','5000');
 	    return false;
@@ -869,7 +910,7 @@ $(document).on("click", ".editTab", function () {
         message('Edit Tab Error',' Please set a Tab URL or Local URL',activeInfo.settings.notifications.position,'#FFF','warning','5000');
 	    return false;
     }
-    if(checkIfTabNameExists(tabInfo.name) && originalTabName !== tabInfo.name){
+    if(checkIfTabNameExists(tabInfo.name) && originalTabNameLower !== tabNameLower){
         message('Edit Tab Error',' Tab name already used',activeInfo.settings.notifications.position,'#FFF','warning','5000');
         return false;
     }
@@ -882,7 +923,6 @@ $(document).on("click", ".editTab", function () {
 	    organizrAPI2('PUT','api/v2/tabs/' + tabInfo.id,tabInfo,true).success(function(data) {
 		    try {
 			    var response = data.response;
-			    console.log(response);
 		    }catch(e) {
 			    organizrCatchError(e,data);
 		    }
@@ -1067,12 +1107,6 @@ $(document).on("click", ".saveJava", function () {
 $(document).on("click", ".saveThemeJava", function () {
     $('.javaThemeTextarea').val(javaThemeEditor.getValue()).trigger('change');
 });
-$(document).on("click", ".savecustomHTMLoneTextarea", function () {
-    $('.customHTMLoneTextarea').val(customHTMLoneEditor.getValue()).trigger('change');
-});
-$(document).on("click", ".savecustomHTMLtwoTextarea", function () {
-    $('.customHTMLtwoTextarea').val(customHTMLtwoEditor.getValue()).trigger('change');
-});
 
 $(document).on('focusout', 'input.pick-a-color-custom-options', function(e) {
     var original = $(this).attr('data-original');
@@ -1088,7 +1122,8 @@ $(document).on('change keydown', '.addFormTick :input', function(e) {
     $(this).attr('data-changed', true);
     $(this).closest('.form-group').addClass('has-success');
     var formID = $(this).closest('form').attr('id');
-    $('#'+formID+'-save').removeClass('hidden');
+	$('#'+formID+'-save').removeClass('hidden');
+	$('#'+formID+'-reset').removeClass('hidden');
     switch ($(this).attr('type')) {
         case 'switch':
         case 'checkbox':
@@ -1098,7 +1133,18 @@ $(document).on('change keydown', '.addFormTick :input', function(e) {
             var value = $(this).val();
     }
     if($(this).hasClass('themeChanger')){
-        changeTheme(value);
+        organizrAPI2('GET','api/v2/themes').success(function(data) {
+            try {
+                let response = data.response;
+                let path = response.data[value]['path'];
+                changeTheme(path + '/' + value);
+            }catch(e) {
+                organizrCatchError(e,data);
+            }
+        }).fail(function(xhr) {
+            OrganizrApiError(xhr, 'Theme Preview Error');
+        });
+
     }
     if($(this).hasClass('styleChanger')){
         changeStyle(value);
@@ -1113,6 +1159,19 @@ $(document).on('change keydown', '.addFormTick :input', function(e) {
     if($(this).hasClass('authDebug')){
         activeInfo.settings.misc.authDebug = value;
     }
+});
+
+// Additional handler for Switchery switches that don't trigger standard change events
+$(document).on('click', '.addFormTick .js-switch', function(e) {
+    var checkbox = this;
+    // Wait for Switchery to update the checkbox state
+    setTimeout(function() {
+        $(checkbox).attr('data-changed', true);
+        $(checkbox).closest('.form-group').addClass('has-success');
+        var formID = $(checkbox).closest('form').attr('id');
+        $('#'+formID+'-save').removeClass('hidden');
+        $('#'+formID+'-reset').removeClass('hidden');
+    }, 100);
 });
 //DELETE IMAGE
 $(document).on("click", ".deleteImage", function () {
@@ -1159,7 +1218,6 @@ $(document).on('click', '.enablePlugin', function() {
 	ajaxloader(".content-wrap","in");
 	let pluginConfigValue = $(this).attr('data-config-name');
 	let callbacks = $.Callbacks();
-	callbacks.add( buildPlugins );
 	callbacks.add( ajaxloader );
 	let data = {};
 	data[pluginConfigValue] = 'true';
@@ -1167,6 +1225,8 @@ $(document).on('click', '.enablePlugin', function() {
 		try {
 			message('Plugin Enabled','',activeInfo.settings.notifications.position,"#FFF","success","5000");
 			if(callbacks){ callbacks.fire(); }
+			buildPlugins('disabled');
+			//buildPlugins('enabled');
 		}catch(e) {
 			organizrCatchError(e,data);
 		}
@@ -1192,7 +1252,6 @@ $(document).on('click', '.disablePlugin', function() {
 	        ajaxloader(".content-wrap","in");
 			let pluginConfigValue = plugin.attr('data-config-name');
 	        var callbacks = $.Callbacks();
-	        callbacks.add( buildPlugins );
 	        callbacks.add( ajaxloader );
 	        var data = {};
 	        data[pluginConfigValue] = 'false';
@@ -1200,6 +1259,7 @@ $(document).on('click', '.disablePlugin', function() {
 		        try {
 			        message('Plugin Disabled','',activeInfo.settings.notifications.position,"#FFF","success","5000");
 			        if(callbacks){ callbacks.fire(); }
+			        buildPlugins('enabled');
 		        }catch(e) {
 			        organizrCatchError(e,data);
 		        }
@@ -1352,14 +1412,41 @@ $(document).on("click", ".metadata-get", function(e) {
         case 'jellyfin':
             var action = 'getEmbyMetadata';
             break;
+        case 'jellystat':
+            var action = 'getJellyStatMetadata';
+            break;
         default:
 
     }
     ajaxloader(".content-wrap","in");
     organizrAPI2('POST','api/v2/homepage/'+source+'/metadata',{key:key}).success(function(data) {
         let response = data.response;
+        // Determine effective source for icon/button (e.g., emby/jellyfin) when coming from jellystat
+        let effectiveSource = source;
+        try {
+            if (source === 'jellystat' && response && response.data && response.data.content && response.data.content[0]) {
+                const c = response.data.content[0];
+                if (c.tabName) {
+                    const name = String(c.tabName).toLowerCase();
+                    if (name.indexOf('emby') !== -1) {
+                        effectiveSource = 'emby';
+                    } else if (name.indexOf('jellyfin') !== -1) {
+                        effectiveSource = 'jellyfin';
+                    }
+                }
+                // Fallback inference from address if tabName did not resolve
+                if ((effectiveSource === 'jellystat' || effectiveSource === source) && c.address) {
+                    const addr = String(c.address).toLowerCase();
+                    if (addr.indexOf('jellyfin') !== -1) {
+                        effectiveSource = 'jellyfin';
+                    } else if (addr.indexOf('emby') !== -1) {
+                        effectiveSource = 'emby';
+                    }
+                }
+            }
+        } catch (e) { /* no-op */ }
         $('.'+uid+'-metadata-info').html('');
-        $('.'+uid+'-metadata-info').html(buildMetadata(response.data, source));
+        $('.'+uid+'-metadata-info').html(buildMetadata(response.data, effectiveSource));
         $('.'+uid).trigger('click');
         $(".metadata-actors").owlCarousel({
             autoplay: true,
@@ -1383,7 +1470,8 @@ $(document).on("click", ".metadata-get", function(e) {
 });
 // sab play/resume
 $(document).on("click", ".downloader", function(e) {
-    let action = $(this).attr('data-action');
+	$(this).find('i').attr('class', 'fa fa-spin fa-circle-o-notch');
+	let action = $(this).attr('data-action');
 	let source = $(this).attr('data-source');
 	let target = $(this).attr('data-target');
 	let api = null;
@@ -1459,43 +1547,33 @@ $(document).on("click", ".testEditTab", function () {
 });
 // new api key
 $(document).on("click", ".newAPIKey", function () {
-    $('#settings-main-form [name=organizrAPI]').val(generateCode());
-    $('#settings-main-form [name=organizrAPI]').change();
+	let newCode = generateCode();
+    $('#settings-main-form [name=organizrAPI]').val(newCode).change().parent().find('.clipboard').attr('data-clipboard-text',newCode);
 });
 // purge log
 $(document).on("click", ".purgeLog", function () {
-    var name = $('.swapLog.active').attr('data-name');
-    if(name !== ''){
-	    var post = {
-		    api:'api/v2/log/' + name,
+    let logId = $('.choose-organizr-log option:selected').attr('data-id');
+    if(logId){
+	    let post = {
+		    api:'api/v2/log/' + logId,
 		    messageTitle:'',
-		    messageBody:window.lang.translate('Deleted Log')+': '+name,
+		    messageBody:window.lang.translate('Deleted Log'),
 		    error:'Organizr Function: User API Connection Failed'
 	    };
 	    organizrAPI2('DELETE',post.api,'',true).success(function(data) {
 		    loadSettingsPage2('api/v2/page/settings_settings_logs','#settings-settings-logs','Log Viewer');
 		    try {
-			    var response = data.response;
+			    let response = data.response;
+			    message(post.messageTitle,post.messageBody,activeInfo.settings.notifications.position,"#FFF","success","5000");
 		    }catch(e) {
 			    organizrCatchError(e,data);
 		    }
-		    message(post.messageTitle,post.messageBody,activeInfo.settings.notifications.position,"#FFF","success","5000");
-		    var callbacks = $.Callbacks();
-		    switch ($(this).attr('data-name')){
-			    case 'loginLog':
-				    loginLogTable.ajax.reload(null, false);
-				    break;
-			    case 'orgLog':
-				    organizrLogTable.ajax.reload(null, false);
-				    break;
-			    default:
-		    }
-		    if(callbacks){ callbacks.fire(); }
 	    }).fail(function(xhr) {
 		    OrganizrApiError(xhr, 'API Error');
 	    });
+    }else{
+	    message('','Could not get Log Id',activeInfo.settings.notifications.position,'#FFF','warning','5000');
     }
-
 });
 $(document).on("click", ".delete-backup", function () {
 	$('#settings-settings-backup').block({
@@ -1673,7 +1751,7 @@ $(document).on('change', "#choose-calender-filter, #choose-calender-filter-statu
     filter = $('#choose-calender-filter').val();
     filterDownload = $('#choose-calender-filter-status').val();
     $('#calendar').fullCalendar('rerenderEvents');
-    new SimpleBar($('.fc-scroller')[0]);
+	$('.fc-scroller').overlayScrollbars({ scrollbars : { autoHide: "leave"}});
 });
 $(document).on('keyup', "#debug-input", function(e  ){
 	console.log(this);
@@ -1754,45 +1832,52 @@ $(document).on('click', ".showMoreHealth", function(){
 });
 //IP INFO
 $(document).on('click', ".ipInfo", function(){
-    $.getJSON("https://ipinfo.io/"+$(this).text()+"/?token=ddd0c072ad5021", function (response) {
-        var region = (typeof response.region == 'undefined') ? ' N/A' : response.region;
-        var ip = (typeof response.ip == 'undefined') ? ' N/A' : response.ip;
-        var hostname = (typeof response.hostname == 'undefined') ? ' N/A' : response.hostname;
-        var loc = (typeof response.loc == 'undefined') ? ' N/A' : response.loc;
-        var org = (typeof response.org == 'undefined') ? ' N/A' : response.org;
-        var city = (typeof response.city == 'undefined') ? ' N/A' : response.city;
-        var country = (typeof response.country == 'undefined') ? ' N/A' : response.country;
-        var phone = (typeof response.phone == 'undefined') ? ' N/A' : response.phone;
-        var div = '<div class="row">' +
-            '<div class="col-lg-12">' +
-            '<div class="white-box">' +
-            '<h3 class="box-title">'+ip+'</h3>' +
-            '<div class="table-responsive">' +
-            '<table class="table">' +
-            '<tbody>' +
-            '<tr><td class="text-left">Hostname</td><td class="txt-oflo text-right">'+hostname+'</td></tr>' +
-            '<tr><td class="text-left">Location</td><td class="txt-oflo text-right">'+loc+'</td></tr>' +
-            '<tr><td class="text-left">Org</td><td class="txt-oflo text-right">'+org+'</td></tr>' +
-            '<tr><td class="text-left">City</td><td class="txt-oflo text-right">'+city+'</td></tr>' +
-            '<tr><td class="text-left">Country</td><td class="txt-oflo text-right">'+country+'</td></tr>' +
-            '<tr><td class="text-left">Phone</td><td class="txt-oflo text-right">'+phone+'</td></tr>' +
-            '<tr><td class="text-left">Region</td><td class="txt-oflo text-right">'+region+'</td></tr>' +
-            '</tbody>' +
-            '</table>' +
-            '</div>' +
-            '</div>' +
-            '</div>' +
-            '</div>';
-        swal({
-            content: createElementFromHTML(div),
-            buttons: false,
-            className: 'bg-org'
-        });
-    });
+	organizrAPI2('GET','api/v2/ip/'+$(this).text()).success(function(data) {
+		try {
+			let response = data.response.data;
+			var region = (typeof response.region == 'undefined') ? ' N/A' : response.region;
+			var ip = (typeof response.ip == 'undefined') ? ' N/A' : response.ip;
+			var hostname = (typeof response.hostname == 'undefined') ? ' N/A' : response.hostname;
+			var loc = (typeof response.loc == 'undefined') ? ' N/A' : response.loc;
+			var org = (typeof response.org == 'undefined') ? ' N/A' : response.org;
+			var city = (typeof response.city == 'undefined') ? ' N/A' : response.city;
+			var country = (typeof response.country == 'undefined') ? ' N/A' : response.country;
+			var phone = (typeof response.phone == 'undefined') ? ' N/A' : response.phone;
+			var div = '<div class="row">' +
+				'<div class="col-lg-12">' +
+				'<div class="white-box">' +
+				'<h3 class="box-title">'+ip+'</h3>' +
+				'<div class="table-responsive inbox-center">' +
+				'<table class="table">' +
+				'<tbody>' +
+				'<tr><td class="text-left">Hostname</td><td class="txt-oflo text-right">'+hostname+'</td></tr>' +
+				'<tr><td class="text-left">Location</td><td class="txt-oflo text-right">'+loc+'</td></tr>' +
+				'<tr><td class="text-left">Org</td><td class="txt-oflo text-right">'+org+'</td></tr>' +
+				'<tr><td class="text-left">City</td><td class="txt-oflo text-right">'+city+'</td></tr>' +
+				'<tr><td class="text-left">Country</td><td class="txt-oflo text-right">'+country+'</td></tr>' +
+				'<tr><td class="text-left">Phone</td><td class="txt-oflo text-right">'+phone+'</td></tr>' +
+				'<tr><td class="text-left">Region</td><td class="txt-oflo text-right">'+region+'</td></tr>' +
+				'</tbody>' +
+				'</table>' +
+				'</div>' +
+				'</div>' +
+				'</div>' +
+				'</div>';
+			swal({
+				content: createElementFromHTML(div),
+				buttons: false,
+				className: 'bg-org'
+			});
+		}catch(e) {
+			organizrCatchError(e,data);
+		}
+	}).fail(function(xhr) {
+		OrganizrApiError(xhr, 'API Error');
+	});
 });
 // set active for group list
 $(document).on('click', '.allGroupsList', function() {
-    $(this).toggleClass('active');
+    //$(this).toggleClass('active');
 });
 // Control init of custom netdata JSON editor
 $(document).on('click', 'li a[aria-controls="Custom data"]', function() {
@@ -1818,28 +1903,11 @@ $(document).on('click', '.imageManagerItem', function() {
 });
 
 $(document).on('click', '.close-editHomepageItemDiv',function () {
-	$('body').removeAttr('style');
-	$('html').removeAttr('style');
+	//$('body').removeAttr('style');
+	//$('html').removeAttr('style');
+	Custombox.modal.closeAll()
 })
-// Control init of custom plex JSON editor
-$(document).on('click', '#homepage-Plex-form li a[aria-controls="Misc Options"]', function() {
-    var resizeEditor = function(jsonEditor) {
-        const aceEditor = jsonEditor;
-        const newHeight = aceEditor.getSession().getScreenLength() * (aceEditor.renderer.lineHeight + aceEditor.renderer.scrollBar.getWidth());
-        aceEditor.container.style.height = newHeight + 'px';
-        aceEditor.resize();
-    }
 
-    jsonEditor = ace.edit("homepageCustomStreamNamesAce");
-    var JsonMode = ace.require("ace/mode/javascript").Mode;
-    jsonEditor.session.setMode(new JsonMode());
-    jsonEditor.setTheme("ace/theme/idle_fingers");
-    jsonEditor.setShowPrintMargin(false);
-    jsonEditor.session.on('change', function(delta) {
-        $('#homepageCustomStreamNamesText').val(jsonEditor.getValue());
-        $('#customize-appearance-form-save').removeClass('hidden');
-    });
-});
 // Trakt image fix
 $(document).on('click', '.get-tmdb-image', function() {
 	let target = $(this).attr('data-target');
@@ -1900,4 +1968,131 @@ $(document).on('change', '[id*=-form-chooseI]', function (e) {
 	if(newValue !== 'Select or type Icon'){
 		$('#'+pasteId).val(newValue);
 	}
+});
+// SETTINGS DROPDOWN CHANGE
+$(document).on("change", ".settings-dropdown-box", function () {
+	let id = $(this).val();
+	$(id).click();
+});
+$(document).on('click', '.nav-non-mobile li a', function() {
+	let id = $(this).attr('id');
+	let menu = $(this).parent().parent().attr('data-dropdown');
+	$('.' + menu).val('#' + id);
+
+});
+
+// TOGGLE OVERSEERR ALL SEASONS
+$(document).on("change", ".select-all-overseerr-seasons", function () {
+	var enabled = $(this).prop("checked") ? 1 : 0;
+	$.each($('.overseerr-season'), function(i,v) {
+		let seasonEnabled = $(v).prop("checked") ? 1 : 0;
+		if(enabled !== seasonEnabled){
+			$(v).trigger('click');
+		}
+	});
+});
+
+$(document).on("change", ".overseerr-season", function () {
+	let enableButtonDisabled = true;
+	let requestedSeasons = [];
+	$.each($('.overseerr-season'), function(i,v) {
+		let seasonEnabled = $(v).prop("checked") ? 1 : 0;
+		if(seasonEnabled){
+			let seasonNumber = $(v).attr('data-seasonNumber');
+			requestedSeasons.push(seasonNumber);
+			enableButtonDisabled = false;
+		}
+	});
+	$('.submit-overseerr-seasons').attr('disabled', enableButtonDisabled);
+	$('.submit-overseerr-seasons').attr('data-seasons', requestedSeasons);
+});
+
+// Toggle Side Menu
+$(document).on('click', '.toggle-side-menu', function() {
+	toggleTopBarHamburger();
+});
+// Toggle Side Menu Other
+$(document).on('click', '.ti-shift-left.mouse', function() {
+	toggleSideMenu();
+});
+
+// Log Details
+$(document).on('click', '.log-details', function() {
+	let trace = $(this).attr('data-trace');
+	let activateClipboard = $(this).attr('data-clipboard');
+	let el = $(this);
+	el.find('i').toggleClass('fa fa-lg fa-spin mdi-reload');
+	organizrAPI2('GET','api/v2/log/all/'+trace).success(function(data) {
+		try {
+			let response = data.response;
+			if(activateClipboard){
+				clipboard(true,JSON.stringify(response.data));
+			}else{
+				formatLogDetails(response.data);
+			}
+		}catch(e) {
+			organizrCatchError(e,data);
+		}
+		el.find('i').toggleClass('fa fa-lg fa-spin mdi-reload');
+	}).fail(function(xhr) {
+		OrganizrApiError(xhr, 'API Error');
+		el.find('i').toggleClass('fa fa-lg fa-spin mdi-reload');
+	})
+});
+
+// Choose Log choose-organizr-log
+$(document).on("change", ".choose-organizr-log", function () {
+	organizrLogTable.ajax.url($(this).val()).load();
+});
+
+// Test cron
+$(document).on('click', '.test-cron', function() {
+	let cron = $(this).parent().parent().find('input').val();
+	testAPIConnection('cron',cron);
+});
+
+// Test Folder
+$(document).on('click', '.test-folder', function() {
+    let folder = $(this).parent().parent().find('input').val();
+    testAPIConnection('folder',{'folder':folder});
+});
+
+// Toggle Homepage Donation History
+$(document).on('click', '.toggle-donation-history', function() {
+    let status = $(this).attr('data-status');
+    if(status === 'hidden'){
+        $(this).attr('data-status', 'show');
+        $('.donation-history').removeClass('hidden');
+        let info = '';
+        let el = $(this);
+        el.find('i').toggleClass('fa-lg fa-spin ti-reload');
+        organizrAPI2('GET','api/v2/homepage/donate').success(function(data) {
+            try {
+                let response = data.response;
+                if(response.data){
+                    $.each(response.data, function(i,v) {
+                        let m = moment.tz(v.date, activeInfo.timezone);
+                        v.date = moment(m).format('LLL');
+                        let user = activeInfo.user.groupID  == 0 ? '&nbsp; <code>'+v.email+'</code>' : '';
+                        info += '<li><div class="bg-primary"><i class="fa fa-usd text-white"></i></div> '+v.date+user+'<span class="text-muted">$'+v.amount+'</span></li>'
+                    })
+                    info = '<ul class="feeds fc-scroller" style="height: 250px">' + info + '</ul>';
+                }else{
+                    info = 'No history...';
+                }
+            }catch(e) {
+                info = 'An error occurred';
+                organizrCatchError(e,data);
+            }
+            let html = '<div class="white-box"><h3 class="box-title" lang="en">Recent Donations</h3>'+info+'</div>';
+            $('.donation-history').html(html);
+            el.find('i').toggleClass('fa-lg fa-spin ti-reload');
+        }).fail(function(xhr) {
+            OrganizrApiError(xhr, 'API Error');
+            el.find('i').toggleClass('fa-lg fa-spin ti-reload');
+        })
+    }else{
+        $(this).attr('data-status', 'hidden');
+        $('.donation-history').addClass('hidden');
+    }
 });

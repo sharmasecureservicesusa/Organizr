@@ -14,14 +14,13 @@ trait TraktHomepageItem
 		if ($infoOnly) {
 			return $homepageInformation;
 		}
-		$homepageSettings = array(
+		$homepageSettings = [
 			'docs' => 'https://docs.organizr.app/books/setup-features/page/trakt',
-			'settings' => array(
-				'About' => array(
-					array(
-						'type' => 'html',
+			'debug' => true,
+			'settings' => [
+				'About' => [
+					$this->settingsOption('html', null, [
 						'override' => 12,
-						'label' => '',
 						'html' => '
 							<div class="panel panel-default">
 								<div class="panel-wrapper collapse in">
@@ -31,119 +30,37 @@ trait TraktHomepageItem
 										<p lang="en">In order for this item to be setup, you need to goto the following URL to create a new API app.</p>
 										<p><a href="https://trakt.tv/oauth/applications/new" target="_blank">New API App</a></p>
 										<p lang="en">Enter anything for Name and Description.  You can leave Javascript and Permissions blank.  The only info you have to enter is for Redirect URI.  Enter the following URL:</p>
-										<code>' . $this->getServerPath() . 'api/v2/oauth/trakt</code>
+										<code class="elip hidden-xs">' . $this->getServerPath() . 'api/v2/oauth/trakt</code>
 									</div>
 								</div>
 							</div>'
-					),
-				),
-				'Enable' => array(
-					array(
-						'type' => 'switch',
-						'name' => 'homepageTraktEnabled',
-						'label' => 'Enable',
-						'value' => $this->config['homepageTraktEnabled']
-					),
-					array(
-						'type' => 'select',
-						'name' => 'homepageTraktAuth',
-						'label' => 'Minimum Authentication',
-						'value' => $this->config['homepageTraktAuth'],
-						'options' => $this->groupOptions
-					)
-				),
-				'Connection' => array(
-					array(
-						'type' => 'input',
-						'name' => 'traktClientId',
-						'label' => 'Client Id',
-						'value' => $this->config['traktClientId'],
-						'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.'
-					),
-					array(
-						'type' => 'password-alt',
-						'name' => 'traktClientSecret',
-						'label' => 'Client Secret',
-						'value' => $this->config['traktClientSecret']
-					),
-					array(
-						'type' => 'blank',
-						'label' => 'Please Save before clicking button'
-					),
-					array(
-						'type' => 'button',
-						'label' => '',
-						'icon' => 'fa fa-user',
-						'class' => 'pull-right',
-						'text' => 'Connect Account',
-						'attr' => 'onclick="openOAuth(\'trakt\')"'
-					),
-				),
-				'Calendar' => array(
-					array(
-						'type' => 'number',
-						'name' => 'calendarStartTrakt',
-						'label' => '# of Days Before',
-						'value' => $this->config['calendarStartTrakt'],
-						'placeholder' => '',
-						'help' => 'Total Days (Adding start and end days) has a maximum of 33 Days from Trakt API'
-					),
-					array(
-						'type' => 'number',
-						'name' => 'calendarEndTrakt',
-						'label' => '# of Days After',
-						'value' => $this->config['calendarEndTrakt'],
-						'placeholder' => '',
-						'help' => 'Total Days (Adding start and end days) has a maximum of 33 Days from Trakt API'
-					),
-					array(
-						'type' => 'select',
-						'name' => 'calendarFirstDay',
-						'label' => 'Start Day',
-						'value' => $this->config['calendarFirstDay'],
-						'options' => $this->daysOptions()
-					),
-					array(
-						'type' => 'select',
-						'name' => 'calendarDefault',
-						'label' => 'Default View',
-						'value' => $this->config['calendarDefault'],
-						'options' => $this->calendarDefaultOptions()
-					),
-					array(
-						'type' => 'select',
-						'name' => 'calendarTimeFormat',
-						'label' => 'Time Format',
-						'value' => $this->config['calendarTimeFormat'],
-						'options' => $this->timeFormatOptions()
-					),
-					array(
-						'type' => 'select',
-						'name' => 'calendarLocale',
-						'label' => 'Locale',
-						'value' => $this->config['calendarLocale'],
-						'options' => $this->calendarLocaleOptions()
-					),
-					array(
-						'type' => 'select',
-						'name' => 'calendarLimit',
-						'label' => 'Items Per Day',
-						'value' => $this->config['calendarLimit'],
-						'options' => $this->limitOptions()
-					),
-					array(
-						'type' => 'select',
-						'name' => 'calendarRefresh',
-						'label' => 'Refresh Seconds',
-						'value' => $this->config['calendarRefresh'],
-						'options' => $this->timeOptions()
-					)
-				)
-			)
-		);
+					]),
+				],
+				'Enable' => [
+					$this->settingsOption('enable', 'homepageTraktEnabled'),
+					$this->settingsOption('auth', 'homepageTraktAuth'),
+				],
+				'Connection' => [
+					$this->settingsOption('input', 'traktClientId', ['label' => 'Client Id']),
+					$this->settingsOption('password-alt', 'traktClientSecret', ['label' => 'Client Secret']),
+					$this->settingsOption('blank'),
+					$this->settingsOption('button', '', ['label' => 'Please Save before clicking button', 'icon' => 'fa fa-user', 'class' => 'pull-right', 'text' => 'Connect Account', 'attr' => 'onclick="openOAuth(\'trakt\')"']),
+				],
+				'Calendar' => [
+					$this->settingsOption('calendar-start', 'calendarStartTrakt', ['help' => 'Total Days (Adding start and end days) has a maximum of 33 Days from Trakt API']),
+					$this->settingsOption('calendar-end', 'calendarEndTrakt', ['help' => 'Total Days (Adding start and end days) has a maximum of 33 Days from Trakt API']),
+					$this->settingsOption('calendar-starting-day', 'calendarFirstDay'),
+					$this->settingsOption('calendar-default-view', 'calendarDefault'),
+					$this->settingsOption('calendar-time-format', 'calendarTimeFormat'),
+					$this->settingsOption('calendar-locale', 'calendarLocale'),
+					$this->settingsOption('calendar-limit', 'calendarLimit'),
+					$this->settingsOption('refresh', 'calendarRefresh'),
+				]
+			]
+		];
 		return array_merge($homepageInformation, $homepageSettings);
 	}
-	
+
 	public function traktHomepagePermissions($key = null)
 	{
 		$permissions = [
@@ -160,15 +77,9 @@ trait TraktHomepageItem
 				]
 			]
 		];
-		if (array_key_exists($key, $permissions)) {
-			return $permissions[$key];
-		} elseif ($key == 'all') {
-			return $permissions;
-		} else {
-			return [];
-		}
+		return $this->homepageCheckKeyPermissions($key, $permissions);
 	}
-	
+
 	public function getTraktCalendar($startDate = null)
 	{
 		$startDate = date('Y-m-d', strtotime('-' . $this->config['calendarStartTrakt'] . ' days'));
@@ -185,7 +96,7 @@ trait TraktHomepageItem
 			'trakt-api-key' => $this->config['traktClientId']
 		];
 		$url = $this->qualifyURL('https://api.trakt.tv/calendars/my/shows/' . $startDate . '/' . $totalDays . '?extended=full');
-		$options = $this->requestOptions($url, false, $this->config['calendarRefresh']);
+		$options = $this->requestOptions($url, $this->config['calendarRefresh']);
 		try {
 			$response = Requests::get($url, $headers, $options);
 			if ($response->success) {
@@ -195,10 +106,9 @@ trait TraktHomepageItem
 					$calendarItems = array_merge($calendarItems, $traktTv);
 				}
 			}
-			
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Trakt Connect Function - Error: ' . $e->getMessage(), 'SYSTEM');
-			$this->setAPIResponse('error', $e->getMessage(), 500);
+			$this->setLoggerChannel('Trakt')->error($e);
+			$this->setResponse(500, $e->getMessage());
 			$errors = true;
 		}
 		$url = $this->qualifyURL('https://api.trakt.tv/calendars/my/movies/' . $startDate . '/' . $totalDays . '?extended=full');
@@ -212,8 +122,8 @@ trait TraktHomepageItem
 				}
 			}
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Trakt Connect Function - Error: ' . $e->getMessage(), 'SYSTEM');
-			$this->setAPIResponse('error', $e->getMessage(), 500);
+			$this->setLoggerChannel('Trakt')->error($e);
+			$this->setResponse(500, $e->getMessage());
 			$errors = true;
 		}
 		if ($errors) {
@@ -224,7 +134,7 @@ trait TraktHomepageItem
 		$this->traktOAuthRefresh();
 		return $calendarItems;
 	}
-	
+
 	public function formatTraktCalendarTv($array)
 	{
 		$gotCalendar = array();
@@ -266,7 +176,7 @@ trait TraktHomepageItem
 			} else {
 				$downloaded = "text-danger";
 			}
-			$fanart = "/plugins/images/cache/no-np.png";
+			$fanart = "/plugins/images/homepage/no-np.png";
 			$bottomTitle = 'S' . sprintf("%02d", $child['episode']['season']) . 'E' . sprintf("%02d", $child['episode']['number']) . ' - ' . $child['episode']['title'];
 			$details = array(
 				"seasonCount" => $child['episode']['season'],
@@ -301,7 +211,7 @@ trait TraktHomepageItem
 		}
 		return false;
 	}
-	
+
 	public function formatTraktCalendarMovies($array)
 	{
 		$gotCalendar = array();
@@ -329,7 +239,7 @@ trait TraktHomepageItem
 				$notReleased = 'false';
 			}
 			$downloaded = 'text-dark';
-			$banner = '/plugins/images/cache/no-np.png';
+			$banner = '/plugins/images/homepage/no-np.png';
 			$details = array(
 				'topTitle' => $movieName,
 				'bottomTitle' => $child['movie']['tagline'],

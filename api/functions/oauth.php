@@ -4,13 +4,16 @@ trait OAuthFunctions
 {
 	public function traktOAuth()
 	{
-		$provider = new Bogstag\OAuth2\Client\Provider\Trakt([
-			'clientId' => $this->config['traktClientId'],
-			'clientSecret' => $this->config['traktClientSecret'],
-			'redirectUri' => $this->getServerPath() . 'api/v2/oauth/trakt'
-		], [
-			'httpClient' => new GuzzleHttp\Client(['verify' => getCert()]),
-		]);
+		$provider = new Bogstag\OAuth2\Client\Provider\Trakt(
+			[
+				'clientId' => $this->config['traktClientId'],
+				'clientSecret' => $this->config['traktClientSecret'],
+				'redirectUri' => $this->getServerPath() . 'api/v2/oauth/trakt'
+			],
+			[
+				'httpClient' => new GuzzleHttp\Client(['verify' => $this->getCert()]),
+			]
+		);
 		if (!isset($_GET['code'])) {
 			$authUrl = $provider->getAuthorizationUrl();
 			header('Location: ' . $authUrl);
@@ -62,7 +65,7 @@ trait OAuthFunctions
 			}
 		}
 	}
-	
+
 	public function traktOAuthRefresh()
 	{
 		$exp = $this->config['traktAccessTokenExpires'];
@@ -93,11 +96,10 @@ trait OAuthFunctions
 					return true;
 				}
 			} catch (Requests_Exception $e) {
-				$this->writeLog('error', 'Trakt Connect Function - Error: ' . $e->getMessage(), 'SYSTEM');
-				$this->setAPIResponse('error', $e->getMessage(), 500);
+				$this->setLoggerChannel('Trakt')->error($e);
+				$this->setResponse(500, $e->getMessage());
 				return false;
 			}
 		}
-		
 	}
 }

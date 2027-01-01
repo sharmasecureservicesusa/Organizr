@@ -67,49 +67,39 @@ function get_page_settings_tab_editor_tabs($Organizr)
 	return '
 	<script>
 	buildTabEditor();
-	!function(a){function f(a,b){if(!(a.originalEvent.touches.length>1)){a.preventDefault();var c=a.originalEvent.changedTouches[0],d=document.createEvent("MouseEvents");d.initMouseEvent(b,!0,!0,window,1,c.screenX,c.screenY,c.clientX,c.clientY,!1,!1,!1,!1,0,null),a.target.dispatchEvent(d)}}if(a.support.touch="ontouchend"in document,a.support.touch){var e,b=a.ui.mouse.prototype,c=b._mouseInit,d=b._mouseDestroy;b._touchStart=function(a){var b=this;!e&&b._mouseCapture(a.originalEvent.changedTouches[0])&&(e=!0,b._touchMoved=!1,f(a,"mouseover"),f(a,"mousemove"),f(a,"mousedown"))},b._touchMove=function(a){e&&(this._touchMoved=!0,f(a,"mousemove"))},b._touchEnd=function(a){e&&(f(a,"mouseup"),f(a,"mouseout"),this._touchMoved||f(a,"click"),e=!1)},b._mouseInit=function(){var b=this;b.element.bind({touchstart:a.proxy(b,"_touchStart"),touchmove:a.proxy(b,"_touchMove"),touchend:a.proxy(b,"_touchEnd")}),c.call(b)},b._mouseDestroy=function(){var b=this;b.element.unbind({touchstart:a.proxy(b,"_touchStart"),touchmove:a.proxy(b,"_touchMove"),touchend:a.proxy(b,"_touchEnd")}),d.call(b)}}}(jQuery);
-	$( \'#tabEditorTable\' ).sortable({
-		stop: function () {
-			$(\'input.order\').each(function(idx) {
-				$(this).val(idx + 1);
-			});
-			var newTabs = $( "#submit-tabs-form" ).serializeToJSON();
-			newTabsGlobal = newTabs;
-			$(\'.saveTabOrderButton\').removeClass(\'hidden\');
-			//submitTabOrder(newTabs);
-		}
-	});
-	$( \'#tabEditorTable\' ).disableSelection();
 	' . $iconSelectors . '
 	</script>
 	<div class="panel bg-org panel-info">
 		<div class="panel-heading">
 			<span lang="en">Tab Editor</span>
-			<button type="button" class="btn btn-info btn-circle pull-right popup-with-form m-r-5" href="#new-tab-form" data-effect="mfp-3d-unfold"><i class="fa fa-plus"></i> </button>
-			<button type="button" class="btn btn-info btn-circle pull-right m-r-5 help-modal" data-modal="tabs"><i class="fa fa-question-circle"></i> </button>
-			<button onclick="submitTabOrder(newTabsGlobal)" class="btn btn-sm btn-info btn-rounded waves-effect waves-light pull-right animated loop-animation rubberBand m-r-20 saveTabOrderButton hidden" type="button"><span class="btn-label"><i class="fa fa-save"></i></span><span lang="en">Save Tab Order</span></button>
+			<button type="button" data-toggle="tooltip" title="Add New Tab" data-placement="bottom" class="btn btn-info btn-circle pull-right popup-with-form m-r-5" href="#new-tab-form" data-effect="mfp-3d-unfold"><i class="fa fa-plus"></i> </button>
+			<button type="button" data-toggle="tooltip" title="Help" data-placement="bottom" class="btn btn-info btn-circle pull-right m-r-5 help-modal" data-modal="tabs"><i class="fa fa-question-circle"></i> </button>
+			<button onclick="submitTabOrder(newTabsGlobal)" data-toggle="tooltip" title="Save tab Order" data-placement="bottom" class="btn btn-info btn-circle waves-effect waves-light pull-right animated loop-animation rubberBand m-r-5 saveTabOrderButton hidden" type="button"><i class="fa fa-save"></i></button>
 		</div>
 		<div class="table-responsive">
 			<form id="submit-tabs-form" onsubmit="return false;">
-				<table class="table table-hover manage-u-table">
+				<table class="table table-hover manage-u-table m-b-0">
 					<thead>
 						<tr>
-							<th width="70" class="text-center">#</th>
+							<th width="20" class="text-center"></th>
+							<th width="70" class="text-center"></th>
 							<th lang="en">NAME</th>
-							<th lang="en">CATEGORY</th>
-							<th lang="en">GROUP</th>
-							<th lang="en">TYPE</th>
+							<th class="text-center" lang="en">CATEGORY</th>
+							<th class="text-center" lang="en">MIN GROUP</th>
+							<th class="text-center" lang="en">MAX GROUP</th>
+							<th class="text-center" lang="en">TYPE</th>
 							<th lang="en" style="text-align:center">DEFAULT</th>
 							<th lang="en" style="text-align:center">ACTIVE</th>
 							<th lang="en" style="text-align:center">SPLASH</th>
 							<th lang="en" style="text-align:center">PING</th>
 							<th lang="en" style="text-align:center">PRELOAD</th>
+							<th lang="en" style="text-align:center">ADD TO ADMIN</th>
 							<th lang="en" style="text-align:center">EDIT</th>
 							<th lang="en" style="text-align:center">DELETE</th>
 						</tr>
 					</thead>
 					<tbody id="tabEditorTable">
-						<td class="text-center" colspan="12"><i class="fa fa-spin fa-spinner"></i></td>
+						<td class="text-center" colspan="15"><i class="fa fa-spin fa-spinner"></i></td>
 					</tbody>
 				</table>
 			</form>
@@ -132,11 +122,11 @@ function get_page_settings_tab_editor_tabs($Organizr)
 			</div>
 			<div class="form-group">
 				<label class="control-label" for="new-tab-form-inputURLNew" lang="en">Tab URL</label>
-				<input type="text" class="form-control" id="new-tab-form-inputURLNew" name="url"  required="">
+				<input type="text" class="form-control" id="new-tab-form-inputURLNew" name="url" placeholder="http(s)://domain.com" required="">
 			</div>
 			<div class="form-group">
 				<label class="control-label" for="new-tab-form-inputURLLocalNew" lang="en">Tab Local URL</label>
-				<input type="text" class="form-control" id="new-tab-form-inputURLLocalNew" name="url_local">
+				<input type="text" class="form-control" id="new-tab-form-inputURLLocalNew" name="url_local" placeholder="http://192.168.0.1">
 			</div>
 			<div class="form-group">
 				<label class="control-label" for="new-tab-form-inputPingURLNew" lang="en">Ping URL</label>
@@ -146,7 +136,7 @@ function get_page_settings_tab_editor_tabs($Organizr)
 				<div class="form-group col-lg-6">
 					<label class="control-label" for="new-tab-form-inputTabActionTypeNew" lang="en">Tab Auto Action</label>
 						<select class="form-control" id="new-tab-form-inputTabActionTypeNew" name="timeout">
-							<option value="null">None</option>
+							<option value="0">None</option>
 							<option value="1">Auto Close</option>
 							<option value="2">Auto Reload</option>
 						</select>
@@ -214,7 +204,7 @@ function get_page_settings_tab_editor_tabs($Organizr)
 				<div class="form-group col-lg-6">
 					<label class="control-label" for="edit-tab-form-inputTabActionTypeNew" lang="en">Tab Auto Action</label>
 						<select class="form-control" id="edit-tab-form-inputTabActionTypeNew" name="timeout">
-							<option value="null">None</option>
+							<option value="0">None</option>
 							<option value="1">Auto Close</option>
 							<option value="2">Auto Reload</option>
 						</select>

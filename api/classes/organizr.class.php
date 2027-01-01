@@ -10,12 +10,14 @@ class Organizr
 	use AuthFunctions;
 	use BackupFunctions;
 	use ConfigFunctions;
+	use DemoFunctions;
 	use HomepageConnectFunctions;
 	use HomepageFunctions;
 	use LogFunctions;
 	use NetDataFunctions;
 	use NormalFunctions;
 	use OAuthFunctions;
+	use OIDCFunctions;
 	use OptionsFunction;
 	use OrganizrFunctions;
 	use PluginFunctions;
@@ -24,16 +26,20 @@ class Organizr
 	use TokenFunctions;
 	use UpdateFunctions;
 	use UpgradeFunctions;
-	
+
 	// Use homepage item functions
+	use BookmarksHomepageItem;
 	use CalendarHomepageItem;
 	use CouchPotatoHomepageItem;
 	use DelugeHomepageItem;
+	use DonateHomepageItem;
 	use EmbyHomepageItem;
+	use EmbyLiveTVTrackerHomepageItem;
 	use HealthChecksHomepageItem;
 	use HTMLHomepageItem;
 	use ICalHomepageItem;
 	use JackettHomepageItem;
+	use ProwlarrHomepageItem;
 	use JDownloaderHomepageItem;
 	use JellyfinHomepageItem;
 	use LidarrHomepageItem;
@@ -43,7 +49,9 @@ class Organizr
 	use NZBGetHomepageItem;
 	use OctoPrintHomepageItem;
 	use OmbiHomepageItem;
+	use OverseerrHomepageItem;
 	use PiHoleHomepageItem;
+	use AdGuardHomepageItem;
 	use PlexHomepageItem;
 	use QBitTorrentHomepageItem;
 	use RadarrHomepageItem;
@@ -57,13 +65,18 @@ class Organizr
 	use TransmissionHomepageItem;
 	use UnifiHomepageItem;
 	use WeatherHomepageItem;
-	
+	use uTorrentHomepageItem;
+	use UptimeKumaHomepageItem;
+	use JellyStatHomepageItem;
+	use PromPageHomepageItem;
+
+
 	// ===================================
 	// Organizr Version
-	public $version = '2.1.308';
+	public $version = '2.1.5000';
 	// ===================================
 	// Quick php Version check
-	public $minimumPHP = '7.3';
+	public $minimumPHP = '7.4';
 	// ===================================
 	protected $db;
 	protected $otherDb;
@@ -78,77 +91,186 @@ class Organizr
 	public $commit;
 	public $fileHash;
 	public $cookieName;
-	public $organizrLog;
-	public $organizrLoginLog;
+	public $logFile;
 	public $timeExecution;
 	public $root;
 	public $paths;
-	public $updating;
+	public $checkForUpdates;
 	public $groupOptions;
-	
-	public function __construct($updating = false)
+	public $userOptions;
+	public $warnings;
+	public $errors;
+	public bool $loggerSetup = false;
+	public \Nekonomokochan\PhpJsonLogger\Logger $logger;
+
+	public function __construct($checkForUpdates = false)
 	{
-		// First Check PHP Version
-		$this->checkPHP();
 		// Constructed from Updater?
-		$this->updating = $updating;
-		// Set Project Root directory
+		$this->checkForUpdates = $checkForUpdates;
+		// Set Project Root directory and paths
 		$this->root = dirname(__DIR__, 2);
-		// Set Start Execution Time
-		$this->timeExecution = $this->timeExecution();
-		// Set location path to user config path
-		$this->userConfigPath = dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'config.php';
-		// Set location path to default config path
-		$this->defaultConfigPath = dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'default.php';
+		$this->paths = [
+			'Root Folder' => $this->root . DIRECTORY_SEPARATOR,
+			'Cache Folder' => $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR,
+			'Tab Folder' => $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'userTabs' . DIRECTORY_SEPARATOR,
+			'API Folder' => dirname(__DIR__, 1) . DIRECTORY_SEPARATOR
+		];
+		// Temp Set Errors
+		$this->errors = E_ERROR;//E_ALL & ~E_NOTICE
 		// Set current time
-		$this->currentTime = gmdate("Y-m-d\TH:i:s\Z");
+		$this->currentTime = gmdate('Y-m-d\TH:i:s\Z');
 		// Set variable if install is for official docker
 		$this->docker = (file_exists(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'Docker.txt'));
-		// Set variable if install is for develop
+		// Set variable if install is for develop and set php Error levels
 		$this->dev = (file_exists(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'Dev.txt'));
 		// Set variable if install is for demo
 		$this->demo = (file_exists(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'Demo.txt'));
-		// Set variable if install has commit hash
+		// Set variable if install has commit hash and variable to be used as hash for files
 		$this->commit = ($this->docker && !$this->dev) ? file_get_contents(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'Github.txt') : null;
-		// Set variable to be used as hash for files
 		$this->fileHash = ($this->commit) ?? $this->version;
+		$this->fileHash = trim($this->fileHash);
+		// Set location path to user config path
+		$this->chooseConfigFile();
+		// Set location path to default config path
+		$this->defaultConfigPath = dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'default.php';
 		// Load Config file
 		$this->config = $this->config();
-		// Set organizr Log file location
-		$this->organizrLog = ($this->hasDB()) ? $this->config['dbLocation'] . 'organizrLog.json' : false;
-		// Set organizr Login Log file location
-		$this->organizrLoginLog = ($this->hasDB()) ? $this->config['dbLocation'] . 'organizrLoginLog.json' : false;
-		// Set Paths
-		$this->paths = array(
-			'Root Folder' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR,
-			'Cache Folder' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR,
-			'Tab Folder' => dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'userTabs' . DIRECTORY_SEPARATOR,
-			'API Folder' => dirname(__DIR__, 1) . DIRECTORY_SEPARATOR,
-			'DB Folder' => ($this->hasDB()) ? $this->config['dbLocation'] : false
-		);
+		// Set cookie name for Organizr Instance
+		$this->cookieName = ($this->hasConfig()) ? $this->config['uuid'] !== '' ? 'organizr_token_' . $this->config['uuid'] : 'organizr_token_temp' : 'organizr_token_temp';
+
+		// Set custom Error handler
+		set_error_handler([$this, 'setAPIErrorResponse'], $this->errors);
+		// Next Check PHP Version
+		$this->checkPHP();
+		// Check Disk Space
+		$this->checkDiskSpace();
+		// Set UUID for device
+		$this->setDeviceUUID();
+		// Add Plugin prefix to plugin global
+		$this->setPluginListNameFromConfigPrefix();
+		// Add database path to paths
+		$this->addDatabaseToPaths();
+		// Set Start Execution Time
+		$this->timeExecution = $this->timeExecution();
+
+
+		$this->phpErrors();
+
+
+		// Set organizr Logs and logger
+		$this->logFile = $this->setOrganizrLog();
+		$this->setLoggerChannel();
+
 		// Connect to DB
 		$this->connectDB();
 		// Check DB Writable
 		$this->checkWritableDB();
-		// Set cookie name for Organizr Instance
-		$this->cookieName = ($this->hasDB()) ? $this->config['uuid'] !== '' ? 'organizr_token_' . $this->config['uuid'] : 'organizr_token_temp' : 'organizr_token_temp';
+
 		// Get token form cookie and validate
-		$this->user = $this->hasCookie() ? $this->validateToken($_COOKIE[$this->cookieName]) ?? $this->guestUser() : $this->guestUser();
+		$this->setCurrentUser();
 		// might just run this at index
 		$this->upgradeCheck();
 		// Is Page load Organizr OAuth?
 		$this->checkForOrganizrOAuth();
+		// Is user Blacklisted?
+		$this->checkIfUserIsBlacklisted();
 	}
-	
+
+	public function __destruct()
+	{
+		$this->disconnectDB();
+	}
+
+	public function addDatabaseToPaths()
+	{
+		if ($this->hasConfig()) {
+			$this->paths = array_merge($this->paths, ['DB Folder' => $this->config['dbLocation']]);
+		}
+	}
+
+	public function chooseConfigFile()
+	{
+
+		$oldUserConfigPath = dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'config.php';
+		$userConfigPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'config.php';
+		if (file_exists($userConfigPath) && file_exists($oldUserConfigPath)) {
+			$this->userConfigPath = $userConfigPath;
+		} elseif (file_exists($oldUserConfigPath)) {
+			$this->makeDir(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR);
+			if ($this->rcopy($oldUserConfigPath, $userConfigPath)) {
+				$this->userConfigPath = $userConfigPath;
+				@unlink($oldUserConfigPath);
+			} else {
+				$this->userConfigPath = $oldUserConfigPath;
+			}
+		} else {
+			$this->userConfigPath = $userConfigPath;
+		}
+	}
+
+	public function hasConfig()
+	{
+		return (file_exists($this->userConfigPath)) ?? false;
+	}
+
+	public function hasDatabase($file = null)
+	{
+		$databaseType = $this->config['driver'];
+		if (!$this->hasConfig()) {
+			return false;
+		}
+		switch (strtolower($databaseType)) {
+			case 'sqlite3':
+				$file = $file ? $this->config['dbLocation'] . $file : $this->config['dbLocation'] . $this->config['dbName'];
+				return [
+					'driver' => 'sqlite3',
+					'database' => $file
+				];
+			case 'mysql':
+			case 'mysqli':
+				$db = $file ? 'tempMigration' : $this->config['dbName'];
+				return [
+					'driver' => 'mysqli',
+					'host' => $this->config['dbHost'],
+					'username' => $this->config['dbUsername'],
+					'password' => $this->decrypt($this->config['dbPassword']),
+					'database' => $db,
+					'options' => [
+						MYSQLI_OPT_CONNECT_TIMEOUT => 60,
+					],
+					'flags' => MYSQLI_CLIENT_COMPRESS,
+				];
+			case 'postgre':
+				$config = [
+					'driver' => 'postgre',
+					'username' => $this->config['dbUsername'],
+					'password' => $this->decrypt($this->config['dbPassword']),
+					'persistent' => true,
+				];
+				$host = $this->qualifyURL($this->config['dbHost'], true);
+				if ($host['port']) {
+					$config = array_merge($config, ['port' => ltrim($host['port'], ':')]);
+				}
+				if ($host['host']) {
+					$config = array_merge($config, ['host' => $host['host']]);
+				}
+				if (!$host['host'] && $host['path']) {
+					$config = array_merge($config, ['host' => $host['path']]);
+				}
+				return $config;
+			default:
+				return false;
+		}
+	}
+
 	protected function connectDB()
 	{
-		if ($this->hasDB()) {
+
+		$databaseConnection = $this->hasDatabase();
+		//$this->prettyPrint($databaseConnection);
+		if ($databaseConnection) {
 			try {
-				$this->db = new Connection([
-					'driver' => 'sqlite3',
-					'database' => $this->config['dbLocation'] . $this->config['dbName'],
-					//'onConnect' => array('PRAGMA journal_mode=WAL'),
-				]);
+				$this->db = new Connection($databaseConnection);
 			} catch (Dibi\Exception $e) {
 				$this->db = null;
 			}
@@ -156,35 +278,373 @@ class Organizr
 			$this->db = null;
 		}
 	}
-	
+
+	public function disconnectDB()
+	{
+		if ($this->db) {
+			$this->db->disconnect();
+			$this->db = null;
+			unset($this->db);
+		}
+	}
+
 	public function connectOtherDB($file = null)
 	{
-		$file = $file ?? $this->config['dbLocation'] . 'tempMigration.db';
-		try {
-			$this->otherDb = new Connection([
-				'driver' => 'sqlite3',
-				'database' => $file,
-			]);
-		} catch (Dibi\Exception $e) {
+		$databaseConnection = $this->hasDatabase('tempMigration.db');
+		if ($databaseConnection) {
+			try {
+				$this->otherDb = new Connection($databaseConnection);
+			} catch (Dibi\Exception $e) {
+				$this->prettyPrint($e->getMessage());
+				$this->otherDb = null;
+			}
+		} else {
 			$this->otherDb = null;
 		}
 	}
-	
-	public function checkForOrganizrOAuth()
+
+	public function setDeviceUUID()
 	{
-		// Oauth?
-		if ($this->config['authProxyEnabled'] && $this->config['authProxyHeaderName'] !== '' && $this->config['authProxyWhitelist'] !== '') {
-			if (isset(getallheaders()[$this->config['authProxyHeaderName']])) {
-				$this->coookieSeconds('set', 'organizrOAuth', 'true', 20000, false);
+		if (!isset($_COOKIE['organizr_user_uuid'])) {
+			$this->coookie('set', 'organizr_user_uuid', $this->gen_uuid(), 7);
+		}
+	}
+
+	public function refreshDeviceUUID()
+	{
+		if (isset($_COOKIE['organizr_user_uuid'])) {
+			$this->coookie('delete', 'organizr_user_uuid');
+		}
+		$this->coookie('set', 'organizr_user_uuid', $this->gen_uuid(), 7);
+	}
+
+	public function setCurrentUser($validate = true)
+	{
+		$user = false;
+		if ($this->hasDatabase()) {
+			if ($this->hasCookie()) {
+				$user = $this->getUserFromToken($_COOKIE[$this->cookieName]);
+			}
+		}
+		$this->user = ($user) ?: $this->guestUser();
+		$this->setLoggerChannel(null, $this->user['username']);
+		if ($validate) {
+			$this->checkUserTokenForValidation();
+		}
+	}
+
+	public function checkUserTokenForValidation()
+	{
+		if ($this->hasDB()) {
+			if ($this->hasCookie()) {
+				$this->validateToken($_COOKIE[$this->cookieName]);
 			}
 		}
 	}
-	
+
+	public function phpErrors()
+	{
+		$errorTypes = $this->dev ? E_ERROR | E_WARNING | E_PARSE | E_NOTICE : 0;
+		// Temp overwrite for now
+		$displayErrors = $this->dev ? 1 : 0;
+		error_reporting($this->errors);
+		ini_set('display_errors', $displayErrors);
+	}
+
+	public function checkForOrganizrOAuth()
+	{
+		// Oauth?
+		if ($this->hasDB() && $this->user) {
+			if ($this->user['groupID'] == '999') {
+				$this->setLoggerChannel('OAuth')->debug('Starting OAuth login check');
+				$data = [
+					'enabled' => $this->config['authProxyEnabled'],
+					'header_name' => $this->config['authProxyHeaderName'],
+					'header_name_email' => $this->config['authProxyHeaderNameEmail'],
+					'whitelist' => $this->config['authProxyWhitelist'],
+				];
+				if ($this->config['authProxyEnabled'] && ($this->config['authProxyHeaderName'] !== '' || $this->config['authProxyHeaderNameEmail'] !== '') && $this->config['authProxyWhitelist'] !== '') {
+					if (isset($this->getallheadersi()[strtolower($this->config['authProxyHeaderName'])]) || isset($this->getallheadersi()[strtolower($this->config['authProxyHeaderNameEmail'])])) {
+						$this->coookieSeconds('set', 'organizrOAuth', 'true', 20000, false);
+						$this->setLoggerChannel('OAuth')->info('OAuth pre-check passed - adding organizrOAuth cookie', $data);
+					} else {
+						$data = array_merge($data, ['headers' => $this->getallheadersi()]);
+						$this->setLoggerChannel('OAuth')->debug('Headers not set', $data);
+					}
+				} else {
+					$this->setLoggerChannel('OAuth')->debug('OAuth not triggered', $data);
+				}
+			}
+		}
+	}
+
+	public function checkIfUserIsBlacklisted()
+	{
+		if ($this->hasConfig()) {
+			$currentIP = $this->userIP();
+			if ($this->config['blacklisted'] !== '') {
+				if (in_array($currentIP, $this->arrayIP($this->config['blacklisted']))) {
+					$this->setLoggerChannel('Authentication');
+					$this->logger->debug('User was sent to black hole', ['blacklist' => $this->config['blacklisted']]);
+					die($this->showHTML('Blacklisted', $this->config['blacklistedMessage']));
+				}
+			}
+		}
+	}
+
+	public function checkDiskSpace($directory = './')
+	{
+		$readable = @is_readable($directory);
+		if ($readable) {
+			$disk = $this->checkDisk($directory);
+			$diskLevels = [
+				'warn' => 1000000000,
+				'warn_human_readable' => $this->human_filesize(1000000000, 0),
+				'error' => 100000000,
+				'error_human_readable' => $this->human_filesize(100000000, 0),
+			];
+			if ($disk['free']['raw'] <= $diskLevels['error']) {
+				die($this->showHTML('Low Disk Space', 'You are dangerously low on disk space.<br/>There is only ' . $disk['free']['human_readable'] . ' remaining.<br/><b>Percent Used = ' . $disk['used']['percent_used'] . '%</b>'));
+			} elseif ($disk['free']['raw'] <= $diskLevels['warn']) {
+				$this->warnings[] = 'You are low on disk space.  There is only ' . $disk['free']['human_readable'] . ' remaining.  This warning shows up because you are past the warning threshold of ' . $diskLevels['warn_human_readable'];
+			}
+		}
+		return true;
+	}
+
+	public function getFreeSpace($directory = './')
+	{
+		$disk = disk_free_space($directory);
+		return [
+			'raw' => $disk,
+			'human_readable' => $this->human_filesize($disk, 0)
+		];
+	}
+
+	public function getDiskSpace($directory = './')
+	{
+		$disk = disk_total_space($directory);
+		return [
+			'raw' => $disk,
+			'human_readable' => $this->human_filesize($disk, 0)
+		];
+	}
+
+	public function getUsedSpace($directory = './')
+	{
+		$diskFree = $this->getFreeSpace($directory);
+		$diskTotal = $this->getDiskSpace($directory);
+		$diskUsed = $diskTotal['raw'] - $diskFree['raw'];
+		$percentUsed = ($diskUsed / $diskTotal['raw']) * 100;
+		$percentFree = 100 - $percentUsed;
+		return [
+			'raw' => $diskUsed,
+			'human_readable' => $this->human_filesize($diskUsed, 0),
+			'percent_used' => round($percentUsed),
+			'percent_free' => round($percentFree)
+		];
+	}
+
+	public function checkDisk($directory = './')
+	{
+		$readable = @is_readable($directory);
+		if ($readable) {
+			return [
+				'free' => $this->getFreeSpace($directory),
+				'used' => $this->getUsedSpace($directory),
+				'total' => $this->getDiskSpace($directory),
+			];
+		} else {
+			return [
+				'free' => 'error accessing path',
+				'used' => 'error accessing path',
+				'total' => 'error accessing path',
+			];
+		}
+	}
+
+	public function errorCodes($error = 000)
+	{
+		$errorCodes = [
+			400 => [
+				'type' => 'Bad Request',
+				'description' => 'The request was incorrect'
+			],
+			401 => [
+				'type' => 'Unauthorized ',
+				'description' => 'You are not authorized to view this page'
+			],
+			402 => [
+				'type' => 'Payment Required',
+				'description' => 'Payment required before you can view this page'
+			],
+			403 => [
+				'type' => 'Forbidden',
+				'description' => 'You are forbidden to view this page'
+			],
+			404 => [
+				'type' => 'Not Found',
+				'description' => 'The requested resource was not found'
+			],
+			405 => [
+				'type' => 'Method Not Allowed',
+				'description' => 'The requested method is not allowed'
+			],
+			406 => [
+				'type' => 'Not Acceptable',
+				'description' => 'There was an issue with the requests Headers'
+			],
+			407 => [
+				'type' => 'Proxy Authentication Required',
+				'description' => 'Authentication is required and was not passed'
+			],
+			408 => [
+				'type' => 'Request Time-out',
+				'description' => 'The request has timed out'
+			],
+			409 => [
+				'type' => 'Conflict',
+				'description' => 'An error has occurred'
+			],
+			410 => [
+				'type' => 'Gone',
+				'description' => 'The requested resource is no longer available and has been permanently removed'
+			],
+			411 => [
+				'type' => 'Length Required',
+				'description' => 'The request can not be processed without a "Content-Length" header field'
+			],
+			412 => [
+				'type' => 'Precondition Failed',
+				'description' => ' A header needed was not found'
+			],
+			413 => [
+				'type' => 'Request Entity Too Large',
+				'description' => 'The query was too large to be processed by the server'
+			],
+			414 => [
+				'type' => 'Request-URI Too Long',
+				'description' => 'The URI of the request was too long'
+			],
+			415 => [
+				'type' => 'Unsupported Media Type',
+				'description' => 'The contents of the request has been submitted with invalid or out of defined media type'
+			],
+			416 => [
+				'type' => 'Requested range not satisfiable',
+				'description' => 'The requested resource was part of an invalid or is not on the server'
+			],
+			417 => [
+				'type' => 'Expectation Failed',
+				'description' => 'Expected Header was not found'
+			],
+			444 => [
+				'type' => 'No Response',
+				'description' => 'Nothing was returned from server'
+			],
+			500 => [
+				'type' => 'Internal Server Error',
+				'description' => 'An unexpected server error'
+			],
+			501 => [
+				'type' => 'Not Implemented',
+				'description' => 'The functionality to process the request is not available from this server'
+			],
+			502 => [
+				'type' => 'Bad Gateway',
+				'description' => 'The server could not fulfill its function as a gateway or proxy'
+			],
+			503 => [
+				'type' => 'Service Unavailable',
+				'description' => 'The server is temporarily unavailable, due to overloading or maintenance'
+			],
+			504 => [
+				'type' => 'Gateway Time-out',
+				'description' => 'The server could not fulfill its function as a gateway or proxy'
+			],
+			505 => [
+				'type' => 'HTTP version not supported',
+				'description' => 'The used version of HTTP is not supported by the server or rejected'
+			],
+			507 => [
+				'type' => 'Insufficient Storage',
+				'description' => 'The request could not be processed because the server disk space it currently is not sufficient'
+			],
+			509 => [
+				'type' => 'Bandwidth Limit Exceeded',
+				'description' => 'The request was rejected, because otherwise the bandwidth would be exceeded'
+			],
+			510 => [
+				'type' => 'Not Extended',
+				'description' => 'The request does not contain all information that is waiting for the requested server extension imperative'
+			],
+			000 => [
+				'type' => 'Unexpected Error',
+				'description' => 'An unexpected error occurred'
+			],
+		];
+		return (isset($errorCodes[$error])) ? $errorCodes[$error] : $errorCodes[000];
+	}
+
+	public function showTopBarHamburger()
+	{
+		if ($this->config['allowCollapsableSideMenu']) {
+			if ($this->config['sideMenuCollapsed']) {
+				return '<a class="toggle-side-menu" href="javascript:void(0)"><i class="ti-menu fa-fw"></i></a>';
+			} else {
+				return '<a class="toggle-side-menu hidden" href="javascript:void(0)"><i class="ti-menu fa-fw"></i></a>';
+			}
+		}
+		return '';
+	}
+
+	public function showSideBarHamburger()
+	{
+		if ($this->config['allowCollapsableSideMenu']) {
+			if (!$this->config['sideMenuCollapsed']) {
+				return '<i class="hidden-xs ti-shift-left mouse"></i>';
+			}
+		}
+		return '<i class="ti-menu hidden-xs"></i>';
+	}
+
+	public function showSideBarText()
+	{
+		if ($this->config['allowCollapsableSideMenu']) {
+			if (!$this->config['sideMenuCollapsed']) {
+				return '<span class="hide-menu hidden-xs" lang="en">Hide Menu</span>';
+			}
+		}
+		return '<span class="hide-menu hidden-xs" lang="en">Navigation</span>';
+	}
+
 	public function auth()
 	{
 		if ($this->hasDB()) {
-			$whitelist = isset($_GET['whitelist']) ? $_GET['whitelist'] : false;
-			$blacklist = isset($_GET['blacklist']) ? $_GET['blacklist'] : false;
+			$this->setLoggerChannel('Auth');
+			if (isset($_GET['type'])) {
+				switch (strtolower($_GET['type'])) {
+					case 'whitelist':
+					case 'white':
+					case 'w':
+					case 'wl':
+					case 'allow':
+						$_GET['whitelist'] = $_GET['ips'] ?? false;
+						break;
+					case 'blacklist':
+					case 'black':
+					case 'b':
+					case 'bl':
+					case 'deny':
+						$_GET['blacklist'] = $_GET['ips'] ?? false;
+						break;
+					default:
+						$this->setAPIResponse('error', $_GET['type'] . ' is not a valid type', 401);
+						return true;
+				}
+			}
+			$whitelist = $_GET['whitelist'] ?? false;
+			$blacklist = $_GET['blacklist'] ?? false;
 			$group = 0;
 			$groupParam = ($_GET['group']) ?? 0;
 			$redirect = false;
@@ -196,7 +656,7 @@ class Organizr
 				}
 			}
 			$currentIP = $this->userIP();
-			$unlocked = ($this->user['locked'] == '1') ? false : true;
+			$unlocked = !($this->user['locked'] == '1');
 			if (isset($this->user)) {
 				$currentUser = $this->user['username'];
 				$currentGroup = $this->user['groupID'];
@@ -206,15 +666,30 @@ class Organizr
 				$currentGroup = $this->getUserLevel();
 				$currentEmail = 'guest@guest.com';
 			}
-			$userInfo = "User: $currentUser | Group: $currentGroup | IP: $currentIP | Requesting Access to Group $group | Result: ";
+			$userInfo = [
+				"user" => $currentUser,
+				"group" => $currentGroup,
+				"email" => $currentEmail,
+				"user_ip" => $currentIP,
+				"requested_group" => $group,
+				"uuid" => $_COOKIE['organizr_user_uuid'] ?? 'n/a'
+			];
+			$this->logger->debug('Starting check', $userInfo);
+			$responseMessage = 'User is not Authorized or User is locked';
 			if ($whitelist) {
 				if (in_array($currentIP, $this->arrayIP($whitelist))) {
-					$this->setAPIResponse('success', 'User is whitelisted', 200);
+					$responseMessage = 'User is whitelisted';
+					$this->setAPIResponse('success', $responseMessage, 200, $userInfo);
+					$this->logger->debug($responseMessage, $userInfo);
+					return true;
 				}
 			}
 			if ($blacklist) {
 				if (in_array($currentIP, $this->arrayIP($blacklist))) {
-					$this->setAPIResponse('error', $userInfo . ' User is blacklisted', 401);
+					$responseMessage = 'User is blacklisted';
+					$this->setAPIResponse('error', $responseMessage, 401, $userInfo);
+					$this->logger->debug($responseMessage, $userInfo);
+					return true;
 				}
 			}
 			if ($group !== null) {
@@ -227,21 +702,50 @@ class Organizr
 					header("X-Organizr-User: $currentUser");
 					header("X-Organizr-Email: $currentEmail");
 					header("X-Organizr-Group: $currentGroup");
-					$this->setAPIResponse('success', $userInfo . ' User is Authorized', 200);
+					$responseMessage = 'User is authorized';
+					$this->setAPIResponse('success', $responseMessage, 200, $userInfo);
+					$this->logger->debug($responseMessage, $userInfo);
 				} else {
 					if (!$redirect) {
-						$this->setAPIResponse('error', $userInfo . ' User is not Authorized or User is locked', 401);
+						$this->setAPIResponse('error', $responseMessage, 401, $userInfo);
+						$this->logger->debug($responseMessage, $userInfo);
 					} else {
 						exit(http_response_code(401) . header($redirect));
 					}
 				}
 			} else {
 				$this->setAPIResponse('error', 'Missing info', 401);
+				$this->logger->debug('Missing info', $userInfo);
 			}
+			return true;
+		} else {
+			$this->setAPIResponse('error', 'Organizr is not setup or an error occurred', 401);
+			return false;
 		}
-		return true;
 	}
-	
+
+	public function getIpInfo($ip = null)
+	{
+		if (!$ip) {
+			$this->setResponse(422, 'No IP Address supplied');
+			return false;
+		}
+		try {
+			$options = array('verify' => false);
+			$response = Requests::get('https://ipinfo.io/' . $ip . '/?token=ddd0c072ad5021', array(), $options);
+			if ($response->success) {
+				$api = json_decode($response->body, true);
+				$this->setResponse(200, null, $api);
+				return true;
+			} else {
+				$this->setResponse(500, 'An error occurred', null);
+			}
+		} catch (Requests_Exception $e) {
+			$this->setResponse(500, 'An error occurred', $e->getMessage());
+		}
+		return false;
+	}
+
 	public function setAPIResponse($result = null, $message = null, $responseCode = null, $data = null)
 	{
 		if ($result) {
@@ -257,7 +761,131 @@ class Organizr
 			$GLOBALS['api']['response']['data'] = $data;
 		}
 	}
-	
+
+	public function setResponse(int $responseCode = 200, ?string $message = null, $data = null)
+	{
+		switch ($responseCode) {
+			case 200:
+			case 201:
+			case 204:
+				$result = 'success';
+				break;
+			default:
+				$result = 'error';
+				break;
+		}
+		$GLOBALS['api']['response']['result'] = $result;
+		if ($message) {
+			$GLOBALS['api']['response']['message'] = $message;
+		}
+		if ($responseCode) {
+			$GLOBALS['responseCode'] = $responseCode;
+		}
+		if ($data) {
+			$GLOBALS['api']['response']['data'] = $data;
+		}
+	}
+
+	public function printWarningsAndErrors()
+	{
+		if (isset($GLOBALS['api']['response']['exceptions'])) {
+			$this->prettyPrint($GLOBALS['api']['response']['exceptions'], true);
+		} else {
+			$this->prettyPrint('No Errors');
+		}
+	}
+
+	public function setAPIErrorResponse($number, $message, $file, $line)
+	{
+		if (!(error_reporting() & $number)) {
+			return;
+		}
+		$exceptions = [
+			E_ERROR => 'E_ERROR',
+			E_WARNING => 'E_WARNING',
+			E_PARSE => 'E_PARSE',
+			E_NOTICE => 'E_NOTICE',
+			E_CORE_ERROR => 'E_CORE_ERROR',
+			E_CORE_WARNING => 'E_CORE_WARNING',
+			E_COMPILE_ERROR => 'E_COMPILE_ERROR',
+			E_COMPILE_WARNING => 'E_COMPILE_WARNING',
+			E_USER_ERROR => 'E_USER_ERROR',
+			E_USER_WARNING => 'E_USER_WARNING',
+			E_USER_NOTICE => 'E_USER_NOTICE',
+			E_STRICT => 'E_STRICT',
+			E_RECOVERABLE_ERROR => 'E_RECOVERABLE_ERROR',
+			E_DEPRECATED => 'E_DEPRECATED',
+			E_USER_DEPRECATED => 'E_USER_DEPRECATED',
+			E_ALL => 'E_ALL'
+		];
+		switch ($number) {
+			case E_USER_ERROR:
+			case E_ERROR:
+			case E_CORE_ERROR:
+			case E_COMPILE_ERROR:
+			case E_RECOVERABLE_ERROR:
+				$type = 'errors';
+				break;
+			case E_USER_WARNING:
+			case E_WARNING:
+			case E_CORE_WARNING:
+			case E_COMPILE_WARNING:
+				$type = 'warnings';
+				break;
+			case E_USER_NOTICE:
+			case E_PARSE:
+			case E_DEPRECATED:
+			case E_USER_DEPRECATED:
+			case E_NOTICE:
+				$type = 'notice';
+				break;
+			default:
+				$type = 'other';
+				break;
+		}
+		if ($this->qualifyRequest(1)) {
+			$count = isset($GLOBALS['api']['response']['exceptions'][$type]) ? count($GLOBALS['api']['response']['exceptions'][$type]) : 0;
+			if ($count <= 10) {
+				$GLOBALS['api']['response']['exceptions'][$type][] = [
+					'error' => $exceptions[$number],
+					'message' => $message,
+					'file' => $file,
+					'line' => $line
+				];
+			}
+		}
+		$this->handleError($exceptions[$number], $message, $file, $line, $type);
+	}
+
+	public function setErrorResponse($number, $message, $file, $line)
+	{
+		$error = [
+			'error' => $number,
+			'message' => $message,
+			'file' => $file,
+			'line' => $line
+		];
+		$this->handleError($number, $message, $file, $line);
+		//$this->prettyPrint($error, true);
+	}
+
+	public function handleError($number, $message, $file, $line, $type)
+	{
+		$log = false;
+		$error = sprintf('Organizr %s:  %s in %s on line %d', $number, $message, $file, $line);
+		error_log($error);
+		if ($this->dev) {
+			$log = true;
+		} else {
+			if ($type == 'errors') {
+				$log = true;
+			}
+		}
+		if ($log && $this->hasDB()) {
+			$this->setLoggerChannel('Server Error')->warning('PHP Error', $error);
+		}
+	}
+
 	public function checkRoute($request)
 	{
 		$route = '/api/v2/' . explode('api/v2/', $request->getUri()->getPath())[1];
@@ -266,70 +894,89 @@ class Organizr
 		if (!in_array($route, $GLOBALS['bypass'])) {
 			if ($this->isApprovedRequest($method, $data) === false) {
 				$this->setAPIResponse('error', 'Not authorized for current Route: ' . $route, 401);
-				$this->writeLog('success', 'Killed Attack From [' . (isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : 'No Referer') . ']', $this->user['username']);
+				$this->setLoggerChannel('API Security');
+				$this->logger->notice('Killed Attack From [' . ($_SERVER['HTTP_REFERER'] ?? 'No Referer') . ']');
 				return false;
 			}
 		}
 		return true;
 	}
-	
-	public function apiData($request)
+
+	public function apiData($request, $decode = true)
 	{
 		switch ($request->getMethod()) {
 			case 'POST':
 				if (stripos($request->getHeaderLine('Content-Type'), 'application/json') !== false) {
-					return json_decode(file_get_contents('php://input', 'r'), true);
+					return $decode ? json_decode(file_get_contents('php://input', 'r'), true) : file_get_contents('php://input', 'r');
 				} else {
 					return $request->getParsedBody();
 				}
 			default:
 				if (stripos($request->getHeaderLine('Content-Type'), 'application/json') !== false) {
-					return json_decode(file_get_contents('php://input', 'r'), true);
+					return $decode ? json_decode(file_get_contents('php://input', 'r'), true) : file_get_contents('php://input', 'r');
 				} else {
 					return null;
 				}
 		}
 	}
-	
-	public function getPlugins()
+
+	public function getPlugins($returnType = 'all')
 	{
 		if ($this->hasDB()) {
+			switch ($returnType) {
+				case 'enabled':
+					$returnType = 'enabled';
+					break;
+				case 'disabled':
+					$returnType = 'disabled';
+					break;
+				default:
+					$returnType = 'all';
+			}
 			$pluginList = [];
-			foreach ($GLOBALS['plugins'] as $plugin) {
-				foreach ($plugin as $key => $value) {
-					if (strpos($value['license'], $this->config['license']) !== false) {
-						$plugin[$key]['enabled'] = $this->config[$value['configPrefix'] . '-enabled'];
-						$pluginList[$key] = $plugin[$key];
+			foreach ($GLOBALS['plugins'] as $key => $value) {
+				if (strpos($value['license'], $this->config['license']) !== false) {
+					$GLOBALS['plugins'][$key]['enabled'] = $this->config[$value['configPrefix'] . '-enabled'] ?? false;
+					if ($returnType == 'all') {
+						$pluginList[$key] = $GLOBALS['plugins'][$key];
+					} elseif ($returnType == 'enabled' && $GLOBALS['plugins'][$key]['enabled'] == true) {
+						$pluginList[$key] = $GLOBALS['plugins'][$key];
+					} elseif ($returnType == 'disabled' && $GLOBALS['plugins'][$key]['enabled'] == false) {
+						$pluginList[$key] = $GLOBALS['plugins'][$key];
 					}
 				}
 			}
+			asort($pluginList);
 			return $pluginList;
 		}
 		return false;
 	}
-	
+
 	public function refreshCookieName()
 	{
 		$this->cookieName = $this->config['uuid'] !== '' ? 'organizr_token_' . $this->config['uuid'] : 'organizr_token_temp';
 	}
-	
-	public function favIcons()
+
+	public function favIcons($rootPath = '')
 	{
 		$favicon = '
-	<link rel="apple-touch-icon" sizes="180x180" href="plugins/images/favicon/apple-touch-icon.png">
-	<link rel="icon" type="image/png" sizes="32x32" href="plugins/images/favicon/favicon-32x32.png">
-	<link rel="icon" type="image/png" sizes="16x16" href="plugins/images/favicon/favicon-16x16.png">
-	<link rel="manifest" href="plugins/images/favicon/site.webmanifest">
-	<link rel="mask-icon" href="plugins/images/favicon/safari-pinned-tab.svg" color="#5bbad5">
-	<link rel="shortcut icon" href="plugins/images/favicon/favicon.ico">
-	<meta name="msapplication-TileColor" content="#da532c">
-	<meta name="msapplication-TileImage" content="plugins/images/favicon/mstile-144x144.png">
-	<meta name="msapplication-config" content="plugins/images/favicon/browserconfig.xml">
-	<meta name="theme-color" content="#ffffff">
-	';
+			<link rel="apple-touch-icon" sizes="180x180" href="' . $rootPath . 'plugins/images/favicon/apple-touch-icon.png">
+			<link rel="icon" type="image/png" sizes="32x32" href="' . $rootPath . 'plugins/images/favicon/favicon-32x32.png">
+			<link rel="icon" type="image/png" sizes="16x16" href="' . $rootPath . 'plugins/images/favicon/favicon-16x16.png">
+			<link rel="manifest" href="' . $rootPath . 'plugins/images/favicon/site.webmanifest" crossorigin="use-credentials">
+			<link rel="mask-icon" href="' . $rootPath . 'plugins/images/favicon/safari-pinned-tab.svg" color="#5bbad5">
+			<link rel="shortcut icon" href="' . $rootPath . 'plugins/images/favicon/favicon.ico">
+			<meta name="msapplication-TileColor" content="#da532c">
+			<meta name="msapplication-TileImage" content="' . $rootPath . 'plugins/images/favicon/mstile-144x144.png">
+			<meta name="msapplication-config" content="' . $rootPath . 'plugins/images/favicon/browserconfig.xml">
+			<meta name="theme-color" content="#ffffff">
+		';
+		if ($this->config['favIcon'] !== '' && $rootPath !== '') {
+			$this->config['favIcon'] = str_replace('data/favicon', $rootPath . 'data/favicon', $this->config['favIcon']);
+		}
 		return ($this->config['favIcon'] == '') ? $favicon : $this->config['favIcon'];
 	}
-	
+
 	public function pluginGlobalList()
 	{
 		$pluginSearch = '-enabled';
@@ -342,11 +989,12 @@ class Organizr
 		}, ARRAY_FILTER_USE_KEY);
 		return $plugins;
 	}
-	
+
 	public function googleTracking()
 	{
 		if ($this->config['gaTrackingID'] !== '') {
 			return '
+				<script src="https://apis.google.com/js/client.js?onload=googleApiClientReady"></script>
 				<script async src="https://www.googletagmanager.com/gtag/js?id=' . $this->config['gaTrackingID'] . '"></script>
 				<script>
 					window.dataLayer = window.dataLayer || [];
@@ -358,7 +1006,7 @@ class Organizr
 		}
 		return null;
 	}
-	
+
 	public function matchBrackets($text, $brackets = 's')
 	{
 		switch ($brackets) {
@@ -376,7 +1024,7 @@ class Organizr
 		preg_match($pattern, $text, $match);
 		return $match[1];
 	}
-	
+
 	public function languagePacks($encode = false)
 	{
 		$files = array();
@@ -395,80 +1043,208 @@ class Organizr
 		});
 		return ($encode) ? json_encode($files) : $files;
 	}
-	
-	/* Old function
-	public function pluginFiles($type)
+
+	public function getRootPath()
+	{
+		$count = (count(explode('/', $_SERVER['REQUEST_URI']))) - 2;
+		$rootPath = '';
+		$rootPath .= str_repeat('../', $count);
+		return $rootPath;
+	}
+
+	public function setTheme($theme = null, $rootPath = '')
+	{
+		$theme = $theme ?? $this->config['theme'];
+		$themeInformation = $this->validateTheme($theme);
+		if (!$themeInformation) {
+			$themeInformation = $this->defaultThemeInformation()['information']['Organizr'];
+		}
+		return '<link id="theme" href="' . $rootPath . $themeInformation['path'] . '/' . $themeInformation['name'] . '.css?v=' . $this->fileHash . '" rel="stylesheet">';
+	}
+
+	public function validateTheme($theme = null)
+	{
+		$theme = $theme ?? $this->config['theme'];
+		$information = $this->getAllThemesInformation();
+		if (isset($information[$theme])) {
+			return $information[$theme];
+		} else {
+			return null;
+		}
+	}
+
+	public function getAllThemesInformation()
+	{
+		$organizrThemes = $this->defaultThemeInformation();
+		$userThemes = $this->userThemeInformation();
+		if ($userThemes) {
+			return array_merge($organizrThemes['information'], $userThemes);
+		}
+		return $organizrThemes['information'];
+	}
+
+	public function userThemeInformation()
+	{
+		$themes = $this->config['installedThemes'];
+		if (is_array($themes)) {
+			return $themes;
+		} else {
+			return [];
+		}
+	}
+
+	public function defaultThemeInformation()
+	{
+		return [
+			'files' => ['Blue', 'Organizr'],
+			'information' => [
+				'Blue' => [
+					'name' => 'Blue',
+					'repo' => null,
+					'version' => '1.0.0',
+					'path' => 'css/themes'
+				],
+				'Organizr' => [
+					'name' => 'Organizr',
+					'repo' => null,
+					'version' => '1.0.0',
+					'path' => 'css/themes'
+				]
+			]
+		];
+	}
+
+	public function getAllThemes()
+	{
+		$organizrThemes = $this->getOrganizrThemes();
+		$userThemes = $this->getUserThemes();
+		if ($userThemes) {
+			return array_merge($organizrThemes, $userThemes);
+		}
+		return $organizrThemes;
+	}
+
+	public function getOrganizrThemes()
+	{
+		$themes = [];
+		$themeFolder = $this->root . DIRECTORY_SEPARATOR . 'css' . DIRECTORY_SEPARATOR . 'themes';
+		$originalThemes = $this->defaultThemeInformation();
+		foreach (glob($themeFolder . DIRECTORY_SEPARATOR . '*.css') as $filename) {
+			$file = preg_replace('/\\.[^.\\s]{3,4}$/', '', basename($filename));
+			if (in_array($file, $originalThemes['files'])) {
+				$themes[] = array(
+					'name' => $file,
+					'value' => $file,
+				);
+			}
+		}
+		return $themes;
+	}
+
+	public function getUserThemes()
+	{
+		$themes = [];
+		$themeFolder = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'themes';
+		$userThemesInformation = $this->userThemeInformation();
+		if (file_exists($themeFolder)) {
+			$directoryIterator = new RecursiveDirectoryIterator($themeFolder, FilesystemIterator::SKIP_DOTS);
+			$iteratorIterator = new RecursiveIteratorIterator($directoryIterator);
+			foreach ($iteratorIterator as $info) {
+				if (stripos($info->getFilename(), '.css') !== false) {
+					$file = preg_replace('/\\.[^.\\s]{3,4}$/', '', basename($info->getFilename()));
+					if (key_exists($file, $userThemesInformation)) {
+						$themes[] = [
+							'name' => ucwords(str_replace('_', ' ', $file)),
+							'value' => $file,
+						];
+					}
+				}
+			}
+		}
+		return $themes;
+	}
+
+	public function setPluginListNameFromConfigPrefix()
+	{
+		foreach ($GLOBALS['plugins'] as $pluginName => $pluginInfo) {
+			$GLOBALS['pluginInfo'][strtolower($pluginInfo['configPrefix'])] = $pluginInfo;
+			$GLOBALS['pluginInfo'][strtolower($pluginName)] = $pluginInfo;
+		}
+	}
+
+	public function pluginFilesFromDirectory($directory, $webDirectory, $type, $settings = false, $rootPath = '')
 	{
 		$files = '';
-		switch ($type) {
-			case 'js':
-				foreach (glob(dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . "*.js") as $filename) {
-					$files .= '<script src="api/plugins/js/' . basename($filename) . '?v=' . $this->fileHash . '" defer="true"></script>';
-				}
-				break;
-			case 'css':
-				foreach (glob(dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'css' . DIRECTORY_SEPARATOR . "*.css") as $filename) {
-					$files .= '<link href="api/plugins/css/' . basename($filename) . '?v=' . $this->fileHash . '" rel="stylesheet">';
-				}
-				break;
-			default:
-				break;
+		if (file_exists($directory)) {
+			$directoryIterator = new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS);
+			$iteratorIterator = new RecursiveIteratorIterator($directoryIterator);
+			switch ($type) {
+				case 'js':
+					foreach ($iteratorIterator as $info) {
+						if (pathinfo($info->getPathname(), PATHINFO_EXTENSION) == 'js') {
+							$pluginEnabled = false;
+							$keyOriginal = strtoupper(basename(dirname($info->getPathname())));
+							$key = str_replace('-SETTINGS', '', $keyOriginal);
+							$continue = false;
+							if ($settings) {
+								if ($info->getFilename() == 'settings.js') {
+									$continue = true;
+								}
+							} else {
+								if ($info->getFilename() !== 'settings.js') {
+									$continue = true;
+								}
+							}
+							switch ($key) {
+								case 'PHP-MAILER':
+									$key = 'PHPMAILER';
+									break;
+								case 'NGXC':
+									$key = 'ngxc';
+									break;
+								default:
+									$key = $key;
+							}
+							if (isset($this->config[$key . '-enabled'])) {
+								if ($this->config[$key . '-enabled']) {
+									$pluginEnabled = true;
+								}
+							}
+							if ($pluginEnabled || $settings) {
+								if ($continue) {
+									$version = $GLOBALS['pluginInfo'][strtolower($key)]['version'] ?? $this->fileHash;
+									$files .= '<script src="' . $rootPath . $webDirectory . basename(dirname($info->getPathname())) . '/' . basename($info->getFilename()) . '?v=' . $version . '" defer="true"></script>';
+								}
+							}
+						}
+					}
+					break;
+				case 'css':
+					foreach ($iteratorIterator as $info) {
+						if (pathinfo($info->getPathname(), PATHINFO_EXTENSION) == 'css') {
+							$key = basename(dirname($info->getPathname()));
+							$version = $GLOBALS['pluginInfo'][strtolower($key)]['version'] ?? $this->fileHash;
+							$files .= '<link href="' . $rootPath . $webDirectory . basename(dirname($info->getPathname())) . '/' . basename($info->getFilename()) . '?v=' . $version . '" rel="stylesheet">';
+						}
+					}
+					break;
+				default:
+					break;
+			}
 		}
 		return $files;
 	}
-	*/
-	public function pluginFiles($type, $settings = false)
+
+	public function pluginFiles($type, $settings = false, $rootPath = '')
 	{
 		$files = '';
-		switch ($type) {
-			case 'js':
-				foreach (glob(dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . '*.js') as $filename) {
-					$pluginEnabled = false;
-					$keyOriginal = strtoupper(basename($filename, '.js'));
-					$key = str_replace('-SETTINGS', '', $keyOriginal);
-					$continue = false;
-					if ($settings) {
-						if (stripos($keyOriginal, '-SETTINGS') !== false) {
-							$continue = true;
-						}
-					} else {
-						if (stripos($keyOriginal, '-SETTINGS') == false) {
-							$continue = true;
-						}
-					}
-					switch ($key) {
-						case 'PHP-MAILER':
-							$key = 'PHPMAILER';
-							break;
-						case 'NGXC':
-							$key = 'ngxc';
-							break;
-						default:
-							$key = $key;
-					}
-					if (isset($this->config[$key . '-enabled'])) {
-						if ($this->config[$key . '-enabled']) {
-							$pluginEnabled = true;
-						}
-					}
-					if ($pluginEnabled || $settings) {
-						if ($continue) {
-							$files .= '<script src="api/plugins/js/' . basename($filename) . '?v=' . $this->fileHash . '" defer="true"></script>';
-						}
-					}
-				}
-				break;
-			case 'css':
-				foreach (glob(dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'css' . DIRECTORY_SEPARATOR . '*.css') as $filename) {
-					$files .= '<link href="api/plugins/css/' . basename($filename) . '?v=' . $this->fileHash . '" rel="stylesheet">';
-				}
-				break;
-			default:
-				break;
-		}
+		$organizrPlugins = $this->root . DIRECTORY_SEPARATOR . 'api' . DIRECTORY_SEPARATOR . 'plugins';
+		$files .= $this->pluginFilesFromDirectory($organizrPlugins, 'api/plugins/', $type, $settings);
+		$userPlugins = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins';
+		$files .= $this->pluginFilesFromDirectory($userPlugins, 'data/plugins/', $type, $settings);
 		return $files;
 	}
-	
+
 	public function formKey($script = true)
 	{
 		if (isset($this->config['organizrHash'])) {
@@ -478,169 +1254,28 @@ class Organizr
 			}
 		}
 	}
-	
+
 	private function checkPHP()
 	{
 		if (!(version_compare(PHP_VERSION, $this->minimumPHP) >= 0)) {
-			die('Organizr needs PHP Version: ' . $this->minimumPHP . '<br/> You have PHP Version: ' . PHP_VERSION);
+			die($this->showHTML('PHP Version', 'Organizr needs PHP Version: ' . $this->minimumPHP . '<br/> You have PHP Version: ' . PHP_VERSION));
 		}
 	}
-	
+
 	private function checkWritableDB()
 	{
 		if ($this->hasDB()) {
-			$db = is_writable($this->config['dbLocation'] . $this->config['dbName']);
-			if (!$db) {
-				die('Organizr DB is not writable!!!  Please fix...');
-			}
-		}
-	}
-	
-	public function upgradeCheck()
-	{
-		if ($this->hasDB()) {
-			$tempLock = $this->config['dbLocation'] . 'DBLOCK.txt';
-			$updateComplete = $this->config['dbLocation'] . 'completed.txt';
-			$cleanup = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'upgrade' . DIRECTORY_SEPARATOR;
-			if (file_exists($updateComplete)) {
-				@unlink($updateComplete);
-				@$this->rrmdir($cleanup);
-			}
-			if (file_exists($tempLock)) {
-				die('upgrading');
-			}
-			$updateDB = false;
-			$updateSuccess = true;
-			$compare = new Composer\Semver\Comparator;
-			$oldVer = $this->config['configVersion'];
-			// Upgrade check start for version below
-			$versionCheck = '2.0.0-beta-200';
-			if ($compare->lessThan($oldVer, $versionCheck)) {
-				$updateDB = true;
-				$oldVer = $versionCheck;
-			}
-			// End Upgrade check start for version above
-			// Upgrade check start for version below
-			$versionCheck = '2.0.0-beta-500';
-			if ($compare->lessThan($oldVer, $versionCheck)) {
-				$updateDB = true;
-				$oldVer = $versionCheck;
-			}
-			// End Upgrade check start for version above
-			// Upgrade check start for version below
-			$versionCheck = '2.0.0-beta-800';
-			if ($compare->lessThan($oldVer, $versionCheck)) {
-				$updateDB = true;
-				$oldVer = $versionCheck;
-			}
-			// End Upgrade check start for version above
-			// Upgrade check start for version below
-			$versionCheck = '2.1.0';
-			if ($compare->lessThan($oldVer, $versionCheck)) {
-				$updateDB = false;
-				$oldVer = $versionCheck;
-				$this->upgradeToVersion($versionCheck);
-			}
-			// End Upgrade check start for version above
-			if ($updateDB == true) {
-				//return 'Upgraded Needed - Current Version '.$oldVer.' - New Version: '.$versionCheck;
-				// Upgrade database to latest version
-				$updateSuccess = $this->updateDB($oldVer);
-			}
-			// Update config.php version if different to the installed version
-			if ($updateSuccess && $this->version !== $this->config['configVersion']) {
-				$this->updateConfig(array('apply_CONFIG_VERSION' => $this->version));
-			}
-			if ($updateSuccess == false) {
-				die('Database update failed - Please manually check logs and fix - Then reload this page');
-			}
-			return true;
-		}
-	}
-	
-	public function updateDB($oldVerNum = false)
-	{
-		$tempLock = $this->config['dbLocation'] . 'DBLOCK.txt';
-		if (!file_exists($tempLock)) {
-			touch($tempLock);
-			$migrationDB = 'tempMigration.db';
-			$pathDigest = pathinfo($this->config['dbLocation'] . $this->config['dbName']);
-			if (file_exists($this->config['dbLocation'] . $migrationDB)) {
-				unlink($this->config['dbLocation'] . $migrationDB);
-			}
-			// Create Temp DB First
-			$this->connectOtherDB();
-			$backupDB = $pathDigest['dirname'] . '/' . $pathDigest['filename'] . '[' . date('Y-m-d_H-i-s') . ']' . ($oldVerNum ? '[' . $oldVerNum . ']' : '') . '.bak.db';
-			copy($this->config['dbLocation'] . $this->config['dbName'], $backupDB);
-			$success = $this->createDB($this->config['dbLocation'], true);
-			if ($success) {
-				$response = [
-					array(
-						'function' => 'fetchAll',
-						'query' => array(
-							'SELECT name FROM sqlite_master WHERE type="table"'
-						)
-					),
-				];
-				$tables = $this->processQueries($response);
-				foreach ($tables as $table) {
-					$response = [
-						array(
-							'function' => 'fetchAll',
-							'query' => array(
-								'SELECT * FROM ' . $table['name']
-							)
-						),
-					];
-					$data = $this->processQueries($response);
-					$this->writeLog('success', 'Update Function -  Grabbed Table data for Table: ' . $table['name'], 'Database');
-					foreach ($data as $row) {
-						$response = [
-							array(
-								'function' => 'query',
-								'query' => array(
-									'INSERT into ' . $table['name'],
-									$row
-								)
-							),
-						];
-						$this->processQueries($response, true);
-					}
-					$this->writeLog('success', 'Update Function -  Wrote Table data for Table: ' . $table['name'], 'Database');
+			if (isset($this->config['dbLocation']) && isset($this->config['dbName'])) {
+				$db = is_writable($this->config['dbLocation'] . $this->config['dbName']);
+				if (!$db) {
+					//die($this->showHTML('Organizr DB is not writable!', 'Please check permissions and/or disk space'));
 				}
-				$this->writeLog('success', 'Update Function -  All Table data converted - Starting Movement', 'Database');
-				$this->db->disconnect();
-				$this->otherDb->disconnect();
-				// Remove Current Database
-				if (file_exists($this->config['dbLocation'] . $migrationDB)) {
-					$oldFileSize = filesize($this->config['dbLocation'] . $this->config['dbName']);
-					$newFileSize = filesize($this->config['dbLocation'] . $migrationDB);
-					if ($newFileSize > 0) {
-						$this->writeLog('success', 'Update Function -  Table Size of new DB ok..', 'Database');
-						@unlink($this->config['dbLocation'] . $this->config['dbName']);
-						copy($this->config['dbLocation'] . $migrationDB, $this->config['dbLocation'] . $this->config['dbName']);
-						@unlink($this->config['dbLocation'] . $migrationDB);
-						$this->writeLog('success', 'Update Function -  Migrated Old Info to new Database', 'Database');
-						@unlink($tempLock);
-						return true;
-					} else {
-						$this->writeLog('error', 'Update Function -  Filesize is zero', 'Database');
-					}
-				} else {
-					$this->writeLog('error', 'Update Function -  Migration DB does not exist', 'Database');
-				}
-				@unlink($tempLock);
-				return false;
-				
 			} else {
-				$this->writeLog('error', 'Update Function -  Could not create migration DB', 'Database');
+				die($this->showHTML('Config File Malformed', 'dbLocation and/or dbName is not listed in config.php'));
 			}
-			@unlink($tempLock);
-			return false;
 		}
-		return false;
 	}
-	
+
 	// Create config file in the return syntax
 	public function createConfig($array, $path = null, $nest = 0)
 	{
@@ -683,7 +1318,7 @@ class Organizr
 			}
 		}
 		// Build output
-		$output = (!$nest ? "<?php\nreturn " : '') . "array(\n" . implode(",\n", $output) . "\n" . str_repeat("\t", $nest) . ')' . (!$nest ? ';' : '');
+		$output = (!$nest ? "<?php\nreturn " : '') . "[\n" . implode(",\n", $output) . "\n" . str_repeat("\t", $nest) . ']' . (!$nest ? ';' : '');
 		if (!$nest && $path) {
 			$pathDigest = pathinfo($path);
 			@mkdir($pathDigest['dirname'], 0770, true);
@@ -701,7 +1336,7 @@ class Organizr
 			return $output;
 		}
 	}
-	
+
 	// Commit new values to the configuration
 	public function updateConfig($new, $current = false)
 	{
@@ -715,11 +1350,33 @@ class Organizr
 		// Inject Parts
 		foreach ($new as $k => $v) {
 			$current[$k] = $v;
+			$this->config[$k] = $v;
 		}
 		// Return Create
 		return $this->createConfig($current);
 	}
-	
+
+	public function removeConfigItem($new, $current = false)
+	{
+		// Get config if not supplied
+		if ($current === false) {
+			$current = $this->config;
+		} elseif (is_string($current) && is_file($current)) {
+			$current = $this->loadConfig($current);
+		}
+		// Inject Parts
+		foreach ($new as $k) {
+			if (isset($current[$k])) {
+				$current['deletedConfigItems'][$k] = $current[$k];
+				$this->config['deletedConfigItems'][$k] = $current[$k];
+			}
+			unset($current[$k]);
+			unset($this->config[$k]);
+		}
+		// Return Create
+		return $this->createConfig($current);
+	}
+
 	public function loadConfig($path = null)
 	{
 		$path = ($path) ? $path : $this->userConfigPath;
@@ -731,7 +1388,7 @@ class Organizr
 			});
 		}
 	}
-	
+
 	public function fillDefaultConfig($array)
 	{
 		$path = $this->defaultConfigPath;
@@ -741,12 +1398,30 @@ class Organizr
 			$loadedDefaults = $path;
 		}
 		// Include all plugin config files
-		foreach (glob(dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . "*.php") as $filename) {
-			$loadedDefaults = array_merge($loadedDefaults, $this->loadConfig($filename));
+		$folder = dirname(__DIR__, 1) . DIRECTORY_SEPARATOR . 'plugins';
+		$directoryIterator = new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS);
+		$iteratorIterator = new RecursiveIteratorIterator($directoryIterator);
+		foreach ($iteratorIterator as $info) {
+			if ($info->getFilename() == 'config.php') {
+				$loadedDefaults = array_merge($loadedDefaults, $this->loadConfig($info->getPathname()));
+			}
+		}
+		/*
+		 * Include all custom Plugin routes
+		 */
+		if (file_exists(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins')) {
+			$folder = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins';
+			$directoryIterator = new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS);
+			$iteratorIterator = new RecursiveIteratorIterator($directoryIterator);
+			foreach ($iteratorIterator as $info) {
+				if ($info->getFilename() == 'config.php') {
+					$loadedDefaults = array_merge($loadedDefaults, $this->loadConfig($info->getPathname()));
+				}
+			}
 		}
 		return (is_array($loadedDefaults) ? $this->fillDefaultConfig_recurse($array, $loadedDefaults) : false);
 	}
-	
+
 	public function fillDefaultConfig_recurse($current, $defaults)
 	{
 		foreach ($defaults as $k => $v) {
@@ -758,8 +1433,8 @@ class Organizr
 		}
 		return $current;
 	}
-	
-	public function config()
+
+	public function config($tries = 1)
 	{
 		// Load config or default
 		if (file_exists($this->userConfigPath)) {
@@ -767,22 +1442,74 @@ class Organizr
 		} else {
 			$config = $this->fillDefaultConfig($this->loadConfig($this->defaultConfigPath));
 		}
+		if ((!is_array($config) || !file_exists($this->userConfigPath)) && $tries < 5) {
+			$tries++;
+			return $this->config($tries);
+		}
 		return $config;
 	}
-	
+
 	public function combineConfig($array)
 	{
 		$this->config = array_merge($this->config, $array);
 		return $this->config;
 	}
-	
-	public function status()
+
+	public function status($action = false)
+	{
+		$status = [];
+		$dependenciesActive = [];
+		$dependenciesInactive = [];
+		$extensions = ['PDO_SQLITE', 'PDO', 'SQLITE3', 'zip', 'cURL', 'openssl', 'simplexml', 'json', 'session', 'filter', 'fileinfo', 'mbstring'];
+		$functions = ['hash', 'fopen', 'fsockopen', 'fwrite', 'fclose', 'readfile'];
+		foreach ($extensions as $check) {
+			if (extension_loaded($check)) {
+				array_push($dependenciesActive, $check);
+			} else {
+				array_push($dependenciesInactive, $check);
+			}
+		}
+		foreach ($functions as $check) {
+			if (function_exists($check)) {
+				array_push($dependenciesActive, $check);
+			} else {
+				array_push($dependenciesInactive, $check);
+			}
+		}
+		$status['writable'] = is_writable(dirname(__DIR__, 2));
+		$status['minVersion'] = (version_compare(PHP_VERSION, $this->minimumPHP) >= 0);
+		$status['os'] = $this->getOS();
+		$status['php'] = phpversion();
+		$status['userConfigPathExists'] = file_exists($this->userConfigPath);
+		if (!($status['minVersion'])) {
+			$status['action'] = 'php';
+			if ($action) {
+				header($this->getServerPath() . 'api/v2/organizr/error');
+				exit;
+			}
+		} elseif (count($dependenciesInactive) > 0) {
+			$status['action'] = 'dependencies';
+		} elseif (!$status['writable']) {
+			$status['action'] = 'permission';
+		} elseif (!$status['userConfigPathExists']) {
+			$status['action'] = 'wizard';
+		} else {
+			$status['action'] = 'launch';
+			if ($action) {
+				echo '<script type="text/javascript"> window.location.href="' . $this->getServerPath() . 'api/v2/organizr/error/409' . '";</script>';
+				exit;
+			}
+		}
+		return $status;
+	}
+
+	public function launch()
 	{
 		$status = array();
 		$dependenciesActive = array();
 		$dependenciesInactive = array();
-		$extensions = array("PDO_SQLITE", "PDO", "SQLITE3", "zip", "cURL", "openssl", "simplexml", "json", "session", "filter");
-		$functions = array("hash", "fopen", "fsockopen", "fwrite", "fclose", "readfile");
+		$extensions = array('PDO_SQLITE', 'PDO', 'SQLITE3', 'zip', 'cURL', 'openssl', 'simplexml', 'json', 'session', 'filter', 'fileinfo', 'mbstring');
+		$functions = array('hash', 'fopen', 'fsockopen', 'fwrite', 'fclose', 'readfile');
 		foreach ($extensions as $check) {
 			if (extension_loaded($check)) {
 				array_push($dependenciesActive, $check);
@@ -798,12 +1525,12 @@ class Organizr
 			}
 		}
 		if (!file_exists($this->userConfigPath)) {
-			$status['status'] = "wizard";//wizard - ok for test
+			$status['status'] = 'wizard';//wizard - ok for test
 		}
 		if (count($dependenciesInactive) > 0 || !is_writable(dirname(__DIR__, 2)) || !(version_compare(PHP_VERSION, $this->minimumPHP) >= 0)) {
-			$status['status'] = "dependencies";
+			$status['status'] = 'dependencies';
 		}
-		$status['status'] = ($status['status']) ?? "ok";
+		$status['status'] = ($status['status']) ?? 'ok';
 		$status['writable'] = is_writable(dirname(__DIR__, 2)) ? 'yes' : 'no';
 		$status['minVersion'] = (version_compare(PHP_VERSION, $this->minimumPHP) >= 0) ? 'yes' : 'no';
 		$status['dependenciesActive'] = $dependenciesActive;
@@ -815,17 +1542,17 @@ class Organizr
 		$status['userConfigPath'] = $this->userConfigPath;
 		return $status;
 	}
-	
+
 	public function hasDB()
 	{
 		return (file_exists($this->userConfigPath)) ?? false;
 	}
-	
+
 	public function hasCookie()
 	{
 		return ($_COOKIE[$this->cookieName]) ?? false;
 	}
-	
+
 	public function getGuest()
 	{
 		$guest = array(
@@ -840,20 +1567,23 @@ class Organizr
 			),
 		];
 		return $this->hasDB() ? $this->processQueries($response) : $guest;
-		
 	}
-	
+
 	public function getSchema()
 	{
-		$response = [
-			array(
-				'function' => 'fetchAll',
-				'query' => 'SELECT name, sql FROM sqlite_master WHERE type=\'table\' ORDER BY name'
-			),
-		];
-		return $this->hasDB() ? $this->processQueries($response) : 'Database not setup yet';
+		if ($this->config['driver'] == 'sqlite3') {
+			$response = [
+				array(
+					'function' => 'fetchAll',
+					'query' => 'SELECT name, sql FROM sqlite_master WHERE type=\'table\' ORDER BY name'
+				),
+			];
+			return $this->hasDB() ? $this->processQueries($response) : 'Database not setup yet';
+		} else {
+			return false;
+		}
 	}
-	
+
 	public function guestUser()
 	{
 		if ($this->hasDB()) {
@@ -878,33 +1608,33 @@ class Organizr
 			}
 		}
 		$guest = $guest ?? array(
-				"token" => null,
-				"tokenDate" => null,
-				"tokenExpire" => null,
-				"username" => "Guest",
-				"uid" => $this->guestHash(0, 5),
-				"group" => $this->getGuest()['group'],
-				"groupID" => $this->getGuest()['group_id'],
-				"email" => null,
-				//"groupImage"=>getGuest()['image'],
-				"image" => $this->getGuest()['image'],
-				"userID" => null,
-				"loggedin" => false,
-				"locked" => false,
-				"tokenList" => null,
-				"authService" => null
-			);
+			"token" => null,
+			"tokenDate" => null,
+			"tokenExpire" => null,
+			"username" => "Guest",
+			"uid" => $this->guestHash(0, 5),
+			"group" => $this->getGuest()['group'],
+			"groupID" => $this->getGuest()['group_id'],
+			"email" => null,
+			//"groupImage"=>getGuest()['image'],
+			"image" => $this->getGuest()['image'],
+			"userID" => null,
+			"loggedin" => false,
+			"locked" => false,
+			"tokenList" => null,
+			"authService" => null
+		);
 		return $guest;
 	}
-	
-	public function getAllUserTokens($id)
+
+	public function getAllUserTokens($id, $includeAllFields = true)
 	{
-		
+		$select = $includeAllFields ? '*' : 'token, ip, id, expires, created';
 		$response = [
 			array(
 				'function' => 'fetchAll',
 				'query' => array(
-					'SELECT * FROM `tokens` WHERE user_id = ? AND expires > ?',
+					'SELECT ' . $select . ' FROM `tokens` WHERE user_id = ? AND expires > ?',
 					[$id],
 					[$this->currentTime]
 				)
@@ -912,7 +1642,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getUserById($id)
 	{
 		$response = [
@@ -926,7 +1656,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getUserByEmail($email)
 	{
 		$response = [
@@ -940,49 +1670,143 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
-	protected function invalidToken()
+
+	public function getUserByUsername($username)
 	{
-		$this->coookie('delete', $this->cookieName);
-		$this->user = null;
+		$response = [
+			array(
+				'function' => 'fetch',
+				'query' => array(
+					'SELECT * FROM users WHERE username = ? COLLATE NOCASE',
+					$username
+				)
+			)
+		];
+		return $this->processQueries($response);
 	}
-	
-	public function validateToken($token)
+
+	public function updateUserById($id, $updates)
+	{
+		if (empty($updates) || !$id) {
+			return false;
+		}
+		try {
+			$this->db->query('UPDATE [users] SET', $updates, 'WHERE id = ?', $id);
+			return true;
+		} catch (Exception $e) {
+			$this->setLoggerChannel('User')->error('Failed to update user: ' . $e->getMessage());
+			return false;
+		}
+	}
+
+	protected function invalidToken($token)
+	{
+		if (isset($_COOKIE[$this->cookieName])) {
+			if ($token == $_COOKIE[$this->cookieName]) {
+				$this->setLoggerChannel('Authentication');
+				$this->logger->debug('Token was invalid - deleting cookie and user session');
+				$this->coookie('delete', $this->cookieName);
+				$this->user = null;
+			}
+		}
+	}
+
+	public function validateToken($token, $api = false)
 	{
 		// Validate script
 		$userInfo = $this->jwtParse($token);
-		$validated = $userInfo ? true : false;
+		$validated = (bool)$userInfo;
 		if ($validated == true) {
 			$allTokens = $this->getAllUserTokens($userInfo['userID']);
 			$user = $this->getUserById($userInfo['userID']);
-			$tokenCheck = ($this->searchArray($allTokens, 'token', $token) !== false);
+			$tokenKey = $this->searchArray($allTokens, 'token', $token);
+			$tokenCheck = ($tokenKey !== false);
 			if (!$tokenCheck) {
-				$this->invalidToken();
+				$this->setLoggerChannel('Authentication');
+				$this->logger->debug('Token failed check against all token listings', $allTokens);
+				$this->invalidToken($token);
+				if ($api) {
+					$this->setResponse(403, 'Token was not in approved list');
+				}
 				return false;
 			} else {
+				// Check if user is on same browser as token
+				if ($allTokens[$tokenKey]['browser'] !== $_SERVER ['HTTP_USER_AGENT']) {
+					if ($this->config['matchUserAgents']) {
+						$this->setLoggerChannel('Authentication')->warning('Mismatch of useragent', ['token' => $allTokens[$tokenKey]['browser'], 'browser' => $_SERVER ['HTTP_USER_AGENT']]);
+						$this->invalidToken($token);
+						return false;
+					}
+				}
+				if (($allTokens[$tokenKey]['ip'] !== $this->userIP()) && (!$this->isLocalOrServer())) {
+					if ($this->config['matchUserIP']) {
+						$this->setLoggerChannel('Authentication')->warning('Mismatch of user IP', ['token' => $allTokens[$tokenKey]['ip'], 'user' => $this->userIP()]);
+						$this->invalidToken($token);
+						return false;
+					}
+				}
+				if ($api) {
+					$this->setResponse(200, 'Token is valid');
+				}
 				return array(
-					"token" => $token,
-					"tokenDate" => $userInfo['tokenDate'],
-					"tokenExpire" => $userInfo['tokenExpire'],
-					"username" => $user['username'],
-					"uid" => $this->guestHash(0, 5),
-					"group" => $user['group'],
-					"groupID" => $user['group_id'],
-					"email" => $user['email'],
-					"image" => $user['image'],
-					"userID" => $user['id'],
-					"loggedin" => true,
-					"locked" => $user['locked'],
-					"tokenList" => $allTokens,
-					"authService" => explode('::', $user['auth_service'])[0]
+					'token' => $token,
+					'tokenDate' => $userInfo['tokenDate'],
+					'tokenExpire' => $userInfo['tokenExpire'],
+					'username' => $user['username'] ?? $userInfo['username'],
+					'uid' => $this->guestHash(0, 5),
+					'group' => $user['group'] ?? $userInfo['group'],
+					'groupID' => $user['group_id'] ?? $userInfo['groupID'],
+					'email' => $user['email'] ?? $userInfo['email'],
+					'image' => $user['image'] ?? $userInfo['image'],
+					'userID' => $user['id'] ?? $userInfo['userID'],
+					'loggedin' => true,
+					'locked' => $user['locked'] ?? 0,
+					'tokenList' => $allTokens,
+					'authService' => (isset($user['auth_service'])) ? explode('::', $user['auth_service'])[0] : 'internal'
 				);
 			}
 		} else {
-			$this->invalidToken();
+			if ($api) {
+				$this->setResponse(403, 'Token was invalid');
+			}
+			$this->setLoggerChannel('Authentication');
+			$this->logger->debug('User  token was invalid', ['token' => $token]);
+			$this->invalidToken($token);
+		}
+		if ($api) {
+			$this->setResponse(403, 'Token was invalid');
 		}
 		return false;
 	}
-	
+
+	public function getUserFromToken($token)
+	{
+		// Validate script
+		$userInfo = $this->jwtParse($token);
+		$validated = (bool)$userInfo;
+		if ($validated == true) {
+			$user = $this->getUserById($userInfo['userID']);
+			$allTokens = $this->getAllUserTokens($userInfo['userID'], false);
+			return array(
+				'token' => $token,
+				'tokenDate' => $userInfo['tokenDate'],
+				'tokenExpire' => $userInfo['tokenExpire'],
+				'username' => $user['username'] ?? $userInfo['username'],
+				'uid' => $this->guestHash(0, 5),
+				'group' => $user['group'] ?? $userInfo['group'],
+				'groupID' => $user['group_id'] ?? $userInfo['groupID'],
+				'email' => $user['email'] ?? $userInfo['email'],
+				'image' => $user['image'] ?? $userInfo['image'],
+				'userID' => $user['id'] ?? $userInfo['userID'],
+				'loggedin' => true,
+				'locked' => $user['locked'] ?? 0,
+				'tokenList' => $allTokens,
+				'authService' => (isset($user['auth_service'])) ? explode('::', $user['auth_service'])[0] : 'internal'
+			);
+		}
+		return false;
+	}
+
 	public function defaultUserGroup()
 	{
 		$response = [
@@ -993,7 +1817,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getAllTabs()
 	{
 		$response = [
@@ -1013,9 +1837,32 @@ class Organizr
 				'key' => 'groups'
 			),
 		];
-		return $this->processQueries($response);
+		$query = $this->processQueries($response);
+		$this->applyTabVariables($query['tabs']);
+		return $query;
 	}
-	
+
+	public function applyTabVariables($tabs)
+	{
+		$variables = [
+			'{domain}' => $this->getServer(),
+			'{username}' => $this->user['username'],
+			'{username_lower}' => $this->user['username'],
+			'{email}' => $this->user['email'],
+			'{group}' => $this->user['group'],
+			'{group_id}' => $this->user['groupID'],
+			'{komga}' => $_COOKIE['komga_token'] ?? ''
+		];
+		if (empty($tabs)) {
+			return $tabs;
+		}
+		foreach ($tabs as $id => $tab) {
+			$tabs[$id]['url'] = $this->userDefinedIdReplacementLink($tab['url'], $variables);
+			$tabs[$id]['url_local'] = $this->userDefinedIdReplacementLink($tab['url_local'], $variables);
+		}
+		return $tabs;
+	}
+
 	public function getUsers()
 	{
 		$response = [
@@ -1030,7 +1877,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function usernameTaken($username, $email, $id = null)
 	{
 		if ($id) {
@@ -1059,27 +1906,27 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function cleanPageName($page)
 	{
 		return ($page) ? strtolower(str_replace(array('%20', ' ', '-', '_'), '_', $page)) : '';
 	}
-	
-	public function cleanClassName($name)
+
+	public function cleanClassName($name, $char = '-')
 	{
-		return ($name) ? (str_replace(array('%20', ' ', '-', '_'), '-', $name)) : '';
+		return ($name) ? (str_replace(array('%20', ' ', '-', '_'), $char, strtolower($name))) : '';
 	}
-	
+
 	public function reverseCleanClassName($name)
 	{
 		return ($name) ? (str_replace(array('%20', '-', '_'), ' ', strtolower($name))) : '';
 	}
-	
+
 	public function getPageList()
 	{
 		return $GLOBALS['organizrPages'];
 	}
-	
+
 	public function getPage($page)
 	{
 		if (!$page) {
@@ -1094,11 +1941,11 @@ class Organizr
 			return null;
 		}
 	}
-	
+
 	public function getUserLevel()
 	{
 		// Grab token
-		$requesterToken = isset($this->getallheaders()['Token']) ? $this->getallheaders()['Token'] : (isset($_GET['apikey']) ? $_GET['apikey'] : false);
+		$requesterToken = $this->getallheadersi()['token'] ?? ($_GET['apikey'] ?? false);
 		$apiKey = ($this->config['organizrAPI']) ?? null;
 		// Check token or API key
 		// If API key, return 0 for admin
@@ -1111,7 +1958,7 @@ class Organizr
 		// All else fails?  return guest id
 		return 999;
 	}
-	
+
 	public function qualifyRequest($accessLevelNeeded, $api = false)
 	{
 		if ($this->getUserLevel() <= $accessLevelNeeded && $this->getUserLevel() !== null) {
@@ -1123,7 +1970,19 @@ class Organizr
 			return false;
 		}
 	}
-	
+
+	public function qualifyLength($string, $length = 100, $api = false)
+	{
+		if (strlen($string) <= $length) {
+			return true;
+		} else {
+			if ($api) {
+				$this->setResponse(409, 'String is over limit of: ' . $length);
+			}
+			return false;
+		}
+	}
+
 	public function getImages()
 	{
 		$allIconsPrep = array();
@@ -1140,15 +1999,17 @@ class Organizr
 				);
 			}
 		}
-		$dirname = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'userTabs' . DIRECTORY_SEPARATOR;
-		$path = 'plugins/images/userTabs/';
-		$images = scandir($dirname);
-		foreach ($images as $image) {
-			if (!in_array($image, $ignore)) {
-				$allIconsPrep[$image] = array(
-					'path' => $path,
-					'name' => $image
-				);
+		$dirname = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'userTabs' . DIRECTORY_SEPARATOR;
+		$path = 'data/userTabs/';
+		if (file_exists($dirname)) {
+			$images = scandir($dirname);
+			foreach ($images as $image) {
+				if (!in_array($image, $ignore)) {
+					$allIconsPrep[$image] = array(
+						'path' => $path,
+						'name' => $image
+					);
+				}
 			}
 		}
 		uksort($allIconsPrep, 'strcasecmp');
@@ -1157,7 +2018,7 @@ class Organizr
 		}
 		return $allIcons;
 	}
-	
+
 	public function getImagesSelect()
 	{
 		$term = $_GET['search'] ?? null;
@@ -1177,7 +2038,11 @@ class Organizr
 			];
 		}
 		foreach ($newImageListing as $k => $v) {
-			if (stripos($v['text'], $term) !== false || !$term) {
+			if ($term) {
+				if (stripos($v['text'], $term) !== false) {
+					$goodIcons['results'][] = $v;
+				}
+			} else {
 				$goodIcons['results'][] = $v;
 			}
 		}
@@ -1187,18 +2052,19 @@ class Organizr
 		$goodIcons['pagination']['more'] = $page < (ceil($total / $limit));
 		return $goodIcons;
 	}
-	
+
 	public function removeImage($image = null)
 	{
 		if (!$image) {
 			$this->setAPIResponse('error', 'No image supplied', 422);
 			return false;
 		}
-		$approvedPath = 'plugins/images/userTabs/';
+		$approvedPath = 'data/userTabs/';
 		$removeImage = $approvedPath . pathinfo($image, PATHINFO_BASENAME);
-		if ($this->approvedFileExtension($removeImage)) {
+		if ($this->approvedFileExtension($removeImage, 'image')) {
 			if (file_exists(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $removeImage)) {
-				$this->writeLog('success', 'Image Manager Function -  Deleted Image [' . pathinfo($image, PATHINFO_BASENAME) . ']', $this->user['username']);
+				$this->setLoggerChannel('Image Manager');
+				$this->logger->info('Image Manager Function -  Deleted Image [' . pathinfo($image, PATHINFO_BASENAME) . ']');
 				$this->setAPIResponse(null, pathinfo($image, PATHINFO_BASENAME) . ' has been deleted', null);
 				return (unlink(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $removeImage));
 			} else {
@@ -1210,21 +2076,56 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function uploadImage()
 	{
 		$filesCheck = array_filter($_FILES);
-		if (!empty($filesCheck) && $this->approvedFileExtension($_FILES['file']['name']) && strpos($_FILES['file']['type'], 'image/') !== false) {
-			ini_set('upload_max_filesize', '10M');
-			ini_set('post_max_size', '10M');
-			$tempFile = $_FILES['file']['tmp_name'];
-			$targetPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'userTabs' . DIRECTORY_SEPARATOR;
-			$targetFile = $targetPath . $_FILES['file']['name'];
-			$this->setAPIResponse(null, pathinfo($_FILES['file']['name'], PATHINFO_BASENAME) . ' has been uploaded', null);
-			return move_uploaded_file($tempFile, $targetFile);
+		if (empty($filesCheck)) {
+			$this->setResponse(500, 'No File was uploaded');
+			return false;
 		}
+		if ($_FILES['file']['tmp_name'] == '') {
+			$this->setResponse(500, 'File upload error');
+			return false;
+		}
+		if (strpos($_FILES['file']['type'], 'image/') === false) {
+			$this->setResponse(403, 'File Type not image', $_FILES['file']['type']);
+			return false;
+		}
+		if (!$this->approvedFileType($_FILES['file']['tmp_name'])) {
+			$this->setResponse(403, 'File Type not approved', $_FILES['file']['tmp_name']);
+			return false;
+		}
+		if (!$this->approvedFileExtension($_FILES['file']['name'])) {
+			$this->setResponse(403, 'File Extension not approved');
+			return false;
+		}
+		ini_set('upload_max_filesize', '10M');
+		ini_set('post_max_size', '10M');
+		$tempFile = $_FILES['file']['tmp_name'];
+		$targetPath = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'userTabs' . DIRECTORY_SEPARATOR;
+		$this->makeDir($targetPath);
+		$targetFile = $targetPath . $this->sanitizeUserString($_FILES['file']['name']);
+		$this->setAPIResponse(null, pathinfo($_FILES['file']['name'], PATHINFO_BASENAME) . ' has been uploaded', null);
+		return move_uploaded_file($tempFile, $targetFile);
 	}
-	
+
+	public function formatPingHost($host)
+	{
+		$host = $this->qualifyURL($host, true);
+		if ($host['port'] !== '') {
+			$host['port'] = str_replace(':', '', $host['port']);
+		}
+		if ($host['host'] == '' && $host['path'] !== '') {
+			$host['host'] = $host['path'];
+			$host['path'] = '';
+			if (strpos($host['host'], '/') !== false) {
+				$host['host'] = explode('/', $host['host'])[0];
+			}
+		}
+		return $host;
+	}
+
 	public function ping($pings)
 	{
 		if ($this->qualifyRequest($this->config['pingAuth'], true)) {
@@ -1241,14 +2142,12 @@ class Organizr
 				case "array":
 					$results = [];
 					foreach ($pings as $k => $v) {
-						if (strpos($v, ':') !== false) {
-							$domain = explode(':', $v)[0];
-							$port = explode(':', $v)[1];
-							$ping->setHost($domain);
-							$ping->setPort($port);
+						$pingFormatted = $this->formatPingHost($v);
+						$ping->setHost($pingFormatted['host']);
+						if ($pingFormatted['port'] !== '') {
+							$ping->setPort($pingFormatted['port']);
 							$latency = $ping->ping('fsockopen');
 						} else {
-							$ping->setHost($v);
 							$latency = $ping->ping();
 						}
 						if ($latency || $latency === 0) {
@@ -1259,14 +2158,12 @@ class Organizr
 					}
 					break;
 				case "string":
-					if (strpos($pings, ':') !== false) {
-						$domain = explode(':', $pings)[0];
-						$port = explode(':', $pings)[1];
-						$ping->setHost($domain);
-						$ping->setPort($port);
+					$pingFormatted = $this->formatPingHost($pings);
+					$ping->setHost($pingFormatted['host']);
+					if ($pingFormatted['port'] !== '') {
+						$ping->setPort($pingFormatted['port']);
 						$latency = $ping->ping('fsockopen');
 					} else {
-						$ping->setHost($pings);
 						$latency = $ping->ping();
 					}
 					if ($latency || $latency === 0) {
@@ -1280,280 +2177,88 @@ class Organizr
 		}
 		return null;
 	}
-	
+
+	public function getPluginSettings()
+	{
+		return [
+			'Marketplace' => [
+				$this->settingsOption('notice', null, ['notice' => 'danger', 'body' => '3rd Party Repositories are not affiliated with Organizr and therefore the code on these repositories are not inspected.  Use at your own risk.']),
+				$this->settingsOption('multiple-url', 'externalPluginMarketplaceRepos', ['override' => 12, 'label' => 'External Marketplace Repo', 'help' => 'Only supports Github repos']),
+				$this->settingsOption('token', 'githubAccessToken', ['label' => 'Github Person Access Token', 'help' => 'The Github Person Access Token will help with API rate limiting as well as let you access your own Private Repos']),
+				$this->settingsOption('switch', 'checkForPluginUpdate', ['label' => 'Check for Plugin Updates', ['help' => 'Check for updates on page load']])
+			]
+		];
+	}
+
+	public function getThemeSettings()
+	{
+		return [
+			'Marketplace' => [
+				$this->settingsOption('notice', null, ['notice' => 'danger', 'body' => '3rd Party Repositories are not affiliated with Organizr and therefore the themes on these repositories are not inspected.  Use at your own risk.']),
+				$this->settingsOption('multiple-url', 'externalThemeMarketplaceRepos', ['override' => 12, 'label' => 'External Marketplace Repo', 'help' => 'Only supports Github repos']),
+				$this->settingsOption('token', 'githubAccessToken', ['label' => 'Github Person Access Token', 'help' => 'The Github Person Access Token will help with API rate limiting as well as let you access your own Private Repos']),
+				$this->settingsOption('switch', 'checkForThemeUpdate', ['label' => 'Check for Theme Updates', ['help' => 'Check for updates on page load']])
+			]
+		];
+	}
+
 	public function getCustomizeAppearance()
 	{
-		return array(
-			'Top Bar' => array(
-				array(
-					'type' => 'input',
-					'name' => 'logo',
-					'label' => 'Logo',
-					'value' => $this->config['logo']
-				),
-				array(
-					'type' => 'input',
-					'name' => 'title',
-					'label' => 'Title',
-					'value' => $this->config['title']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'useLogo',
-					'label' => 'Use Logo instead of Title',
-					'value' => $this->config['useLogo'],
-					'help' => 'Also sets the title of your site'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'description',
-					'label' => 'Meta Description',
-					'value' => $this->config['description'],
-					'help' => 'Used to set the description for SEO meta tags'
-				),
-			),
-			'Login Page' => array(
-				array(
-					'type' => 'input',
-					'name' => 'loginLogo',
-					'label' => 'Login Logo',
-					'value' => $this->config['loginLogo'],
-				),
-				array(
-					'type' => 'input',
-					'name' => 'loginWallpaper',
-					'label' => 'Login Wallpaper',
-					'value' => $this->config['loginWallpaper'],
-					'help' => 'You may enter multiple URL\'s using the CSV format.  i.e. link#1,link#2,link#3'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'useLogoLogin',
-					'label' => 'Use Logo instead of Title on Login Page',
-					'value' => $this->config['useLogoLogin']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'minimalLoginScreen',
-					'label' => 'Minimal Login Screen',
-					'value' => $this->config['minimalLoginScreen']
-				)
-			),
-			'Options' => array(
-				array(
-					'type' => 'switch',
-					'name' => 'alternateHomepageHeaders',
-					'label' => 'Alternate Homepage Titles',
-					'value' => $this->config['alternateHomepageHeaders']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'debugErrors',
-					'label' => 'Show Debug Errors',
-					'value' => $this->config['debugErrors']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'githubMenuLink',
-					'label' => 'Show GitHub Repo Link',
-					'value' => $this->config['githubMenuLink']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'organizrFeatureRequestLink',
-					'label' => 'Show Organizr Feature Request Link',
-					'value' => $this->config['organizrFeatureRequestLink']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'organizrSupportMenuLink',
-					'label' => 'Show Organizr Support Link',
-					'value' => $this->config['organizrSupportMenuLink']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'organizrDocsMenuLink',
-					'label' => 'Show Organizr Docs Link',
-					'value' => $this->config['organizrDocsMenuLink']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'organizrSignoutMenuLink',
-					'label' => 'Show Organizr Sign out & in Button on Sidebar',
-					'value' => $this->config['organizrSignoutMenuLink']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'expandCategoriesByDefault',
-					'label' => 'Expand All Categories',
-					'value' => $this->config['expandCategoriesByDefault']
-				),
-				array(
-					'type' => 'select',
-					'name' => 'unsortedTabs',
-					'label' => 'Unsorted Tab Placement',
-					'value' => $this->config['unsortedTabs'],
-					'options' => array(
-						array(
-							'name' => 'Top',
-							'value' => 'top'
-						),
-						array(
-							'name' => 'Bottom',
-							'value' => 'bottom'
-						)
-					)
-				),
-				array(
-					'type' => 'input',
-					'name' => 'gaTrackingID',
-					'label' => 'Google Analytics Tracking ID',
-					'placeholder' => 'e.g. UA-XXXXXXXXX-X',
-					'value' => $this->config['gaTrackingID']
-				)
-			),
-			'Colors & Themes' => array(
-				array(
-					'type' => 'html',
-					'override' => 12,
-					'label' => 'Custom CSS [Can replace colors from above]',
-					'html' => '
-					<div class="row">
-						<div class="col-lg-12">
-							<div class="panel panel-info">
-								<div class="panel-heading">
-									<span lang="en">Notice</span>
-								</div>
-								<div class="panel-wrapper collapse in" aria-expanded="true">
-									<div class="panel-body">
-										<span lang="en">The value of #987654 is just a placeholder, you can change to any value you like.</span>
-										<span lang="en">To revert back to default, save with no value defined in the relevant field.</span>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-					',
-				),
-				array(
-					'type' => 'blank',
-					'label' => ''
-				),
-				array(
-					'type' => 'input',
-					'name' => 'headerColor',
-					'label' => 'Nav Bar Color',
-					'value' => $this->config['headerColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['headerColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'headerTextColor',
-					'label' => 'Nav Bar Text Color',
-					'value' => $this->config['headerTextColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['headerTextColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'sidebarColor',
-					'label' => 'Side Bar Color',
-					'value' => $this->config['sidebarColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['sidebarColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'sidebarTextColor',
-					'label' => 'Side Bar Text Color',
-					'value' => $this->config['sidebarTextColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['sidebarTextColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'accentColor',
-					'label' => 'Accent Color',
-					'value' => $this->config['accentColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['accentColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'accentTextColor',
-					'label' => 'Accent Text Color',
-					'value' => $this->config['accentTextColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['accentTextColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'buttonColor',
-					'label' => 'Button Color',
-					'value' => $this->config['buttonColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['buttonColor'] . '"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'buttonTextColor',
-					'label' => 'Button Text Color',
-					'value' => $this->config['buttonTextColor'],
-					'class' => 'pick-a-color-custom-options',
-					'attr' => 'data-original="' . $this->config['buttonTextColor'] . '"'
-				),
-				array(
-					'type' => 'select',
-					'name' => 'theme',
-					'label' => 'Theme',
-					'class' => 'themeChanger',
-					'value' => $this->config['theme'],
-					'options' => $this->getThemes()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'style',
-					'label' => 'Style',
-					'class' => 'styleChanger',
-					'value' => $this->config['style'],
-					'options' => array(
-						array(
-							'name' => 'Light',
-							'value' => 'light'
-						),
-						array(
-							'name' => 'Dark',
-							'value' => 'dark'
-						),
-						array(
-							'name' => 'Horizontal',
-							'value' => 'horizontal'
-						)
-					)
-				)
-			),
-			'Notifications' => array(
-				array(
-					'type' => 'select',
-					'name' => 'notificationBackbone',
-					'class' => 'notifyChanger',
-					'label' => 'Type',
-					'value' => $this->config['notificationBackbone'],
-					'options' => $this->notificationTypesOptions()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'notificationPosition',
-					'class' => 'notifyPositionChanger',
-					'label' => 'Position',
-					'value' => $this->config['notificationPosition'],
-					'options' => $this->notificationPositionsOptions()
-				),
-				array(
-					'type' => 'html',
-					'label' => 'Test Message',
-					'html' => '
+		return [
+			'Top Bar' => [
+				$this->settingsOption('input', 'logo', ['label' => 'Logo URL']),
+				$this->settingsOption('input', 'title', ['label' => 'Organizr Title']),
+				$this->settingsOption('switch', 'useLogo', ['label' => 'Use Logo instead of Title', 'help' => 'Also sets the title of your site']),
+				$this->settingsOption('input', 'description', ['label' => 'Meta Description', 'help' => 'Used to set the description for SEO meta tags']),
+			],
+			'Side Menu' => [
+				$this->settingsOption('switch', 'allowCollapsableSideMenu', ['label' => 'Allow Side Menu to be Collapsable']),
+				$this->settingsOption('switch', 'sideMenuCollapsed', ['label' => 'Side Menu Collapsed at Launch']),
+				$this->settingsOption('switch', 'collapseSideMenuOnClick', ['label' => 'Collapse Side Menu after clicking Tab']),
+				$this->settingsOption('switch', 'githubMenuLink', ['label' => 'Show GitHub Repo Link']),
+				$this->settingsOption('switch', 'organizrFeatureRequestLink', ['label' => 'Show Organizr Feature Request Link']),
+				$this->settingsOption('switch', 'organizrSupportMenuLink', ['label' => 'Show Organizr Support Link']),
+				$this->settingsOption('switch', 'organizrDocsMenuLink', ['label' => 'Show Organizr Docs Link']),
+				$this->settingsOption('switch', 'organizrSignoutMenuLink', ['label' => 'Show Organizr Sign out & in Button on Sidebar']),
+				$this->settingsOption('switch', 'expandCategoriesByDefault', ['label' => 'Expand All Categories']),
+				$this->settingsOption('switch', 'autoCollapseCategories', ['label' => 'Auto-Collapse Categories']),
+				$this->settingsOption('switch', 'autoExpandNavBar', ['label' => 'Auto-Expand Nav Bar']),
+				$this->settingsOption('select', 'unsortedTabs', ['label' => 'Unsorted Tab Placement', 'options' => [['name' => 'Top', 'value' => 'top'], ['name' => 'Bottom', 'value' => 'bottom']]]),
+			],
+			'Login Page' => [
+				$this->settingsOption('input', 'loginLogo', ['label' => 'Login Logo URL']),
+				$this->settingsOption('multiple-url', 'loginWallpaper', ['label' => 'Login Wallpaper URL', 'help' => 'You may enter multiple URL\'s']),
+				$this->settingsOption('switch', 'useLogoLogin', ['label' => 'Use Logo instead of Title on Login Page']),
+				$this->settingsOption('switch', 'minimalLoginScreen', ['label' => 'Minimal Login Screen']),
+				$this->settingsOption('switch', 'useRandomMediaImage', ['label' => 'Use Random Media Wallpaper From Media Server']),
+			],
+			'Options' => [
+				$this->settingsOption('switch', 'alternateHomepageHeaders', ['label' => 'Alternate Homepage Titles']),
+				$this->settingsOption('switch', 'disableHomepageModals', ['label' => 'Disable Homepage Saved Modal', 'help' => 'Disable the modal when saving homepage config settings']),
+				$this->settingsOption('switch', 'debugErrors', ['label' => 'Show Debug Errors']),
+				$this->settingsOption('switch', 'easterEggs', ['label' => 'Show Easter Eggs']),
+				$this->settingsOption('input', 'gaTrackingID', ['label' => 'Google Analytics Tracking ID', 'placeholder' => 'e.g. UA-XXXXXXXXX-X']),
+			],
+			'Colors & Themes' => [
+				$this->settingsOption('notice', null, ['notice' => 'info', 'title' => 'Attention', 'bodyHTML' => '<span lang="en">The value of #987654 is just a placeholder, you can change to any value you like.</span><span lang="en">To revert back to default, save with no value defined in the relevant field.</span>']),
+				$this->settingsOption('blank'),
+				$this->settingsOption('button', '', ['label' => 'Reset Colors', 'icon' => 'fa fa-ticket', 'text' => 'Reset', 'attr' => 'onclick="resetCustomColors()"']),
+				$this->settingsOption('blank'),
+				$this->settingsOption('color', 'headerColor', ['label' => 'Nav Bar Color']),
+				$this->settingsOption('color', 'headerTextColor', ['label' => 'Nav Bar Text Color']),
+				$this->settingsOption('color', 'sidebarColor', ['label' => 'Side Bar Color']),
+				$this->settingsOption('color', 'sidebarTextColor', ['label' => 'Side Bar Text Color']),
+				$this->settingsOption('color', 'accentColor', ['label' => 'Accent Color']),
+				$this->settingsOption('color', 'accentTextColor', ['label' => 'Accent Text Color']),
+				$this->settingsOption('color', 'buttonColor', ['label' => 'Button Color']),
+				$this->settingsOption('color', 'buttonTextColor', ['label' => 'Button Text Color']),
+				$this->settingsOption('select', 'theme', ['label' => 'Theme', 'class' => 'themeChanger', 'options' => $this->getAllThemes()]),
+				$this->settingsOption('select', 'style', ['label' => 'Style', 'class' => 'styleChanger', 'options' => [['name' => 'Light', 'value' => 'light'], ['name' => 'Dark', 'value' => 'dark'], ['name' => 'Horizontal', 'value' => 'horizontal']]]),
+			],
+			'Notifications' => [
+				$this->settingsOption('select', 'notificationBackbone', ['label' => 'Type', 'class' => 'notifyChanger', 'options' => $this->notificationTypesOptions()]),
+				$this->settingsOption('select', 'notificationPosition', ['label' => 'Position', 'class' => 'notifyPositionChanger', 'options' => $this->notificationPositionsOptions()]),
+				$this->settingsOption('html', null, ['label' => 'Test Message', 'html' => '
 					<div class="btn-group m-r-10 dropup">
 						<button aria-expanded="false" data-toggle="dropdown" class="btn btn-info btn-outline dropdown-toggle waves-effect waves-light" type="button">
 							<i class="fa fa-comment m-r-5"></i>
@@ -1566,23 +2271,11 @@ class Organizr
 							<li><a onclick="message(\'Test Message\',\'This is a error Message\',activeInfo.settings.notifications.position,\'#FFF\',\'error\',\'5000\');">Error</a></li>
 						</ul>
 					</div>
-					'
-				)
-			),
-			'FavIcon' => array(
-				array(
-					'type' => 'textbox',
-					'name' => 'favIcon',
-					'class' => '',
-					'label' => 'Fav Icon Code',
-					'value' => $this->config['favIcon'],
-					'placeholder' => 'Paste Contents from https://realfavicongenerator.net/',
-					'attr' => 'rows="10"',
+					']
 				),
-				array(
-					'type' => 'html',
-					'label' => 'Instructions',
-					'html' => '
+			],
+			'FavIcon' => [
+				$this->settingsOption('html', null, ['label' => 'Instructions', 'override' => 12, 'html' => '
 					<div class="panel panel-default">
 						<div class="panel-heading">
 							<a href="https://realfavicongenerator.net/" target="_blank"><span class="label label-info m-l-5">Visit FavIcon Site</span></a>
@@ -1594,88 +2287,33 @@ class Organizr
 									<li lang="en"><i class="fa fa-caret-right text-info"></i> Choose your image to use</li>
 									<li lang="en"><i class="fa fa-caret-right text-info"></i> Edit settings to your liking</li>
 									<li lang="en"><i class="fa fa-caret-right text-info"></i> At bottom of page on [Favicon Generator Options] under [Path] choose [I cannot or I do not want to place favicon files at the root of my web site.]</li>
-									<li lang="en"><i class="fa fa-caret-right text-info"></i> Enter this path <code>plugins/images/faviconCustom</code></li>
+									<li lang="en"><i class="fa fa-caret-right text-info"></i> Enter this path <code>data/favicon</code></li>
 									<li lang="en"><i class="fa fa-caret-right text-info"></i> Click [Generate your Favicons and HTML code]</li>
-									<li lang="en"><i class="fa fa-caret-right text-info"></i> Download and unzip file and place in <code>plugins/images/faviconCustom</code></li>
+									<li lang="en"><i class="fa fa-caret-right text-info"></i> Download and unzip file and place in <code>data/favicon</code></li>
 									<li lang="en"><i class="fa fa-caret-right text-info"></i> Copy code and paste inside left box</li>
 								</ul>
 							</div>
 						</div>
 					</div>
-					'
+					']
 				),
-			),
-			'Custom CSS' => array(
-				array(
-					'type' => 'html',
-					'override' => 12,
-					'label' => 'Custom CSS [Can replace colors from above]',
-					'html' => '<button type="button" class="hidden saveCss btn btn-info btn-circle pull-right m-r-5 m-l-10"><i class="fa fa-save"></i> </button><div id="customCSSEditor" style="height:300px">' . htmlentities($this->config['customCss']) . '</div>'
-				),
-				array(
-					'type' => 'textbox',
-					'name' => 'customCss',
-					'class' => 'hidden cssTextarea',
-					'label' => '',
-					'value' => $this->config['customCss'],
-					'placeholder' => 'No &lt;style&gt; tags needed',
-					'attr' => 'rows="10"',
-				),
-			),
-			'Theme CSS' => array(
-				array(
-					'type' => 'html',
-					'override' => 12,
-					'label' => 'Theme CSS [Can replace colors from above]',
-					'html' => '<button type="button" class="hidden saveCssTheme btn btn-info btn-circle pull-right m-r-5 m-l-10"><i class="fa fa-save"></i> </button><div id="customThemeCSSEditor" style="height:300px">' . htmlentities($this->config['customThemeCss']) . '</div>'
-				),
-				array(
-					'type' => 'textbox',
-					'name' => 'customThemeCss',
-					'class' => 'hidden cssThemeTextarea',
-					'label' => '',
-					'value' => $this->config['customThemeCss'],
-					'placeholder' => 'No &lt;style&gt; tags needed',
-					'attr' => 'rows="10"',
-				),
-			),
-			'Custom Javascript' => array(
-				array(
-					'type' => 'html',
-					'override' => 12,
-					'label' => 'Custom Javascript',
-					'html' => '<button type="button" class="hidden saveJava btn btn-info btn-circle pull-right m-r-5 m-l-10"><i class="fa fa-save"></i> </button><div id="customJavaEditor" style="height:300px">' . htmlentities($this->config['customJava']) . '</div>'
-				),
-				array(
-					'type' => 'textbox',
-					'name' => 'customJava',
-					'class' => 'hidden javaTextarea',
-					'label' => '',
-					'value' => $this->config['customJava'],
-					'placeholder' => 'No &lt;script&gt; tags needed',
-					'attr' => 'rows="10"',
-				),
-			),
-			'Theme Javascript' => array(
-				array(
-					'type' => 'html',
-					'override' => 12,
-					'label' => 'Theme Javascript',
-					'html' => '<button type="button" class="hidden saveJavaTheme btn btn-info btn-circle pull-right m-r-5 m-l-10"><i class="fa fa-save"></i> </button><div id="customThemeJavaEditor" style="height:300px">' . htmlentities($this->config['customThemeJava']) . '</div>'
-				),
-				array(
-					'type' => 'textbox',
-					'name' => 'customThemeJava',
-					'class' => 'hidden javaThemeTextarea',
-					'label' => '',
-					'value' => $this->config['customThemeJava'],
-					'placeholder' => 'No &lt;script&gt; tags needed',
-					'attr' => 'rows="10"',
-				),
-			),
-		);
+				$this->settingsOption('code-editor', 'favIcon', ['label' => 'Fav Icon Code', 'mode' => 'html']),
+			],
+			'Custom CSS' => [
+				$this->settingsOption('code-editor', 'customCss', ['label' => 'Custom CSS', 'mode' => 'css']),
+			],
+			'Theme CSS' => [
+				$this->settingsOption('code-editor', 'customThemeCss', ['label' => 'Theme CSS', 'mode' => 'css']),
+			],
+			'Custom Javascript' => [
+				$this->settingsOption('code-editor', 'customJava', ['label' => 'Custom Javascript', 'mode' => 'javascript']),
+			],
+			'Theme Javascript' => [
+				$this->settingsOption('code-editor', 'customThemeJava', ['label' => 'Theme Javascript', 'mode' => 'javascript']),
+			],
+		];
 	}
-	
+
 	public function loadAppearance()
 	{
 		$appearance['logo'] = $this->config['logo'];
@@ -1694,6 +2332,7 @@ class Organizr
 		$appearance['buttonTextHoverColor'] = $this->config['buttonTextHoverColor'];
 		$appearance['buttonHoverColor'] = $this->config['buttonHoverColor'];
 		$appearance['loginWallpaper'] = $this->config['loginWallpaper'];
+		$appearance['randomMediaImage'] = $this->getRandomMediaImage('np');
 		$appearance['loginLogo'] = $this->config['loginLogo'];
 		$appearance['customCss'] = $this->config['customCss'];
 		$appearance['customThemeCss'] = $this->config['customThemeCss'];
@@ -1701,805 +2340,548 @@ class Organizr
 		$appearance['customThemeJava'] = $this->config['customThemeJava'];
 		return $appearance;
 	}
-	
+
+	public function getRandomMediaImage($type = null)
+	{
+		if (!$this->config['useRandomMediaImage']) {
+			return false;
+		}
+		if (file_exists(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cache')) {
+			$folder = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cache';
+			try {
+				$directoryIterator = new RecursiveDirectoryIterator($folder, FilesystemIterator::SKIP_DOTS);
+				$iteratorIterator = new RecursiveIteratorIterator($directoryIterator);
+				$image = null;
+				switch ($type) {
+					case 'np':
+						$i = 0;
+						$array = iterator_to_array($iteratorIterator);
+						if (count($array) > 0) {
+							shuffle($array);
+							$iteratorIterator = new ArrayIterator($array);
+						}
+						foreach ($iteratorIterator as $info) {
+							if (stripos($info->getFilename(), 'np') !== false) {
+								if ($i < 1) {
+									$imageInfo = getimagesize($folder . DIRECTORY_SEPARATOR . $info->getFilename());
+									if ($imageInfo[0] >= $this->getCacheImageSize('npw')) {
+										$image = 'data/cache/' . $info->getFilename();
+										$i++;
+									}
+								} else {
+									break;
+								}
+							}
+						}
+						return $image;
+					default:
+						return false;
+				}
+			} catch (Exception $e) {
+				return false;
+			}
+		} else {
+			return false;
+		}
+	}
+
 	public function getSettingsMain()
 	{
-		return array(
-			'Github' => array(
-				array(
-					'type' => 'select',
-					'name' => 'branch',
-					'label' => 'Branch',
-					'value' => $this->config['branch'],
-					'options' => $this->getBranches(),
-					'disabled' => $this->docker,
-					'help' => ($this->docker) ? 'Since you are using the Official Docker image, Change the image to change the branch' : 'Choose which branch to download from'
-				),
-				array(
-					'type' => 'button',
-					'name' => 'force-install-branch',
-					'label' => 'Force Install Branch',
-					'class' => 'updateNow',
-					'icon' => 'fa fa-download',
-					'text' => 'Retrieve',
-					'attr' => ($this->docker) ? 'title="You can just restart your docker to update"' : '',
-					'help' => ($this->docker) ? 'Since you are using the official Docker image, you can just restart your Docker container to update Organizr' : 'This will re-download all of the source files for Organizr'
+		$certificateStatus = $this->hasCustomCert() ? '<span lang="en">Custom Certificate Loaded</span><br />Located at <span>' . $this->getCustomCert() . '</span>' : '<span lang="en">Custom Certificate not found - please upload below</span>';
+		$settings = [
+			'Socks' => [
+				$this->settingsOption('switch', 'socksDebug', ['label' => 'Enable Debug Log', 'help' => 'Enable the option to have socks output to logs']),
+				$this->settingsOption('number', 'maxSocksDebugSize', ['label' => 'Max Debug Data Rows', 'help' => 'Max amount of rows in debug log', 'attr' => 'min="1"'])
+			],
+			'Settings Page' => [
+				$this->settingsOption('select', 'defaultSettingsTab', ['label' => 'Default Settings Tab', 'options' => $this->getSettingsTabs(), 'help' => 'Choose which Settings Tab to be default when opening settings page']),
+			],
+			'Other' => [
+				$this->settingsOption('switch', 'checkForUpdate', ['label' => 'Check For Update', 'help' => 'Check for update on Organizr load']),
+			],
+			'Github' => [
+				$this->settingsOption('select', 'branch', ['label' => 'Branch', 'value' => $this->config['branch'], 'options' => $this->getBranches(), 'disabled' => $this->docker, 'help' => ($this->docker) ? 'Since you are using the Official Docker image, Change the image to change the branch' : 'Choose which branch to download from']),
+				$this->settingsOption('button', 'force-install-branch', ['label' => 'Force Install Branch', 'class' => 'updateNow', 'icon' => 'fa fa-download', 'text' => 'Retrieve', 'attr' => ($this->docker) ? 'title="You can just restart your docker to update"' : '', 'help' => ($this->docker) ? 'Since you are using the official Docker image, you can just restart your Docker container to update Organizr' : 'This will re-download all of the source files for Organizr']),
+			],
+			'API' => [
+				$this->settingsOption('password-alt-copy', 'organizrAPI', ['label' => 'Organizr API']),
+				$this->settingsOption('button', null, ['label' => 'Generate New API Key', 'class' => 'newAPIKey', 'icon' => 'fa fa-refresh', 'text' => 'Generate']),
+				$this->settingsOption('notice', null, ['title' => 'API Documentation', 'body' => 'The documentation for Organizr\'s API is included with this installation.  To access the docs, use the button below.', 'bodyHTML' => '<br/><br/><div class="row"><div class="col-lg-2 col-sm-4 col-xs-12"><a href="' . $this->getServerPath() . 'docs/" target="_blank" class="btn btn-block btn-primary text-white" lang="en">Organizr Docs</a></div></div>'])
+			],
+			'Authentication' => [
+				$this->settingsOption('select', 'authType', ['id' => 'authSelect', 'label' => 'Authentication Type', 'value' => $this->config['authType'], 'options' => $this->getAuthTypes()]),
+				$this->settingsOption('select', 'authBackend', ['id' => 'authBackendSelect', 'label' => 'Authentication Backend', 'class' => 'backendAuth switchAuth', 'value' => $this->config['authBackend'], 'options' => $this->getAuthBackends()]),
+				$this->settingsOption('token', 'plexToken', ['class' => 'plexAuth switchAuth']),
+				$this->settingsOption('button', '', ['class' => 'getPlexTokenAuth plexAuth switchAuth', 'label' => 'Get Plex Token', 'icon' => 'fa fa-ticket', 'text' => 'Retrieve', 'attr' => 'onclick="PlexOAuth(oAuthSuccess,oAuthError, oAuthMaxRetry, null, null, \'#settings-main-form [name=plexToken]\')"']),
+				$this->settingsOption('password-alt', 'plexID', ['class' => 'plexAuth switchAuth', 'label' => 'Plex Machine', 'placeholder' => 'Use Get Plex Machine Button']),
+				$this->settingsOption('button', '', ['class' => 'getPlexMachineAuth plexAuth switchAuth', 'label' => 'Get Plex Machine', 'icon' => 'fa fa-id-badge', 'text' => 'Retrieve', 'attr' => 'onclick="showPlexMachineForm(\'#settings-main-form [name=plexID]\')"']),
+				$this->settingsOption('input', 'plexAdmin', ['label' => 'Plex Admin Username or Email', 'class' => 'plexAuth switchAuth', 'placeholder' => 'Admin username for Plex']),
+				$this->settingsOption('switch', 'plexoAuth', ['label' => 'Enable Plex oAuth', 'class' => 'plexAuth switchAuth']),
+				$this->settingsOption('switch', 'ignoreTFAIfPlexOAuth', ['label' => 'Ignore 2FA if Plex OAuth ', 'class' => 'plexAuth switchAuth', 'help' => 'Enabling this will disable Organizr 2FA (If applicable) if User uses Plex OAuth to login']),
+				$this->settingsOption('switch', 'plexStrictFriends', ['label' => 'Strict Plex Friends ', 'class' => 'plexAuth switchAuth', 'help' => 'Enabling this will only allow Friends that have shares to the Machine ID entered above to login, Having this disabled will allow all Friends on your Friends list to login']),
+				$this->settingsOption('switch', 'ignoreTFALocal', ['label' => 'Ignore External 2FA on Local Subnet', 'help' => 'Enabling this will bypass external 2FA security if user is on local Subnet']),
+				$this->settingsOption('url', 'authBackendHost', ['class' => 'ldapAuth ftpAuth switchAuth', 'label' => 'Host Address', 'placeholder' => 'http(s) | ftp(s) | ldap(s)://hostname:port']),
+				$this->settingsOption('input', 'authBaseDN', ['class' => 'ldapAuth switchAuth', 'label' => 'Host Base DN', 'placeholder' => 'cn=%s,dc=sub,dc=domain,dc=com']),
+				$this->settingsOption('input', 'authBackendHostPrefix', ['class' => 'ldapAuth switchAuth', 'label' => 'Account Prefix', 'id' => 'authBackendHostPrefix-input', 'placeholder' => 'Account prefix - i.e. Controller\ from Controller\Username for AD - uid= for OpenLDAP']),
+				$this->settingsOption('input', 'authBackendHostSuffix', ['class' => 'ldapAuth switchAuth', 'label' => 'Account Suffix', 'id' => 'authBackendHostSuffix-input', 'placeholder' => 'Account suffix - start with comma - ,ou=people,dc=domain,dc=tld']),
+				$this->settingsOption('input', 'ldapBindUsername', ['class' => 'ldapAuth switchAuth', 'label' => 'Bind Username']),
+				$this->settingsOption('password', 'ldapBindPassword', ['class' => 'ldapAuth switchAuth', 'label' => 'Bind Password']),
+				$this->settingsOption('select', 'ldapType', ['id' => 'ldapType', 'label' => 'LDAP Backend Type', 'class' => 'ldapAuth switchAuth', 'options' => $this->getLDAPOptions()]),
+				$this->settingsOption('html', null, ['class' => 'ldapAuth switchAuth', 'label' => 'Account DN', 'html' => '<span id="accountDN" class="ldapAuth switchAuth">' . $this->config['authBackendHostPrefix'] . 'TestAcct' . $this->config['authBackendHostSuffix'] . '</span>']),
+				$this->settingsOption('blank', null, ['class' => 'ldapAuth switchAuth']),
+				$this->settingsOption('switch', 'ldapSSL', ['class' => 'ldapAuth switchAuth', 'label' => 'Enable LDAP SSL', 'help' => 'This will enable the use of SSL for LDAP connections']),
+				$this->settingsOption('switch', 'ldapSSL', ['class' => 'ldapAuth switchAuth', 'label' => 'Enable LDAP TLS', 'help' => 'This will enable the use of TLS for LDAP connections']),
+				$this->settingsOption('test', 'ldap', ['class' => 'ldapAuth switchAuth']),
+				$this->settingsOption('test', '', ['label' => 'Test Login', 'class' => 'ldapAuth switchAuth', 'text' => 'Test Login', 'attr' => 'onclick="showLDAPLoginTest()"']),
+				$this->settingsOption('url', 'embyURL', ['class' => 'embyAuth switchAuth', 'label' => 'Emby URL', 'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.']),
+				$this->settingsOption('token', 'embyToken', ['class' => 'embyAuth switchAuth', 'label' => 'Emby Token']),
+				$this->settingsOption('url', 'jellyfinURL', ['class' => 'jellyfinAuth switchAuth', 'label' => 'Jellyfin URL', 'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.']),
+				$this->settingsOption('token', 'jellyfinToken', ['class' => 'jellyfinAuth switchAuth', 'label' => 'Jellyfin Token']),
+			],
+			'Security' => [
+				$this->settingsOption('number', 'loginAttempts', ['label' => 'Max Login Attempts']),
+				$this->settingsOption('select', 'loginLockout', ['label' => 'Login Lockout Seconds', 'options' => $this->timeOptions()]),
+				$this->settingsOption('number', 'lockoutTimeout', ['label' => 'Inactivity Timer [Minutes]']),
+				$this->settingsOption('switch', 'lockoutSystem', ['label' => 'Inactivity Lock']),
+				$this->settingsOption('select', 'lockoutMinAuth', ['label' => 'Lockout Groups From', 'options' => $this->groupSelect()]),
+				$this->settingsOption('select', 'lockoutMaxAuth', ['label' => 'Lockout Groups To', 'options' => $this->groupSelect()]),
+				$this->settingsOption('switch', 'matchUserAgents', ['label' => 'Match UserAgent', 'help' => 'Match Browser UserAgent to Token UserAgent - Can be very aggressive on matching']),
+				$this->settingsOption('switch', 'matchUserIP', ['label' => 'Match User IP', 'help' => 'Match User IP to Token IP - Also allows approval if user token is valid and is local to server']),
+				$this->settingsOption('switch', 'traefikAuthEnable', ['label' => 'Enable Traefik Auth Redirect', 'help' => 'This will enable the webserver to forward errors so traefik will accept them']),
+				$this->settingsOption('input', 'traefikDomainOverride', ['label' => 'Traefik Domain for Return Override', 'help' => 'Please use a FQDN on this URL Override', 'placeholder' => 'http(s)://domain']),
+				$this->settingsOption('select', 'debugAreaAuth', ['label' => 'Minimum Authentication for Debug Area', 'options' => $this->groupSelect(), 'settings' => '{}']),
+				$this->settingsOption('multiple', 'sandbox', ['override' => 12, 'label' => 'iFrame Sandbox', 'help' => 'WARNING! This can potentially mess up your iFrames', 'options' => $this->sandboxOptions()]),
+				$this->settingsOption('multiple', 'iframeAllow', ['override' => 12, 'label' => 'iFrame Allow', 'help' => 'WARNING! This can potentially mess up your iFrames', 'options' => $this->iframeAllowOptions()]),
+				$this->settingsOption('multiple', 'blacklisted', ['override' => 12, 'label' => 'Blacklisted IP\'s', 'help' => 'WARNING! This will block anyone with these IP\'s', 'options' => $this->makeOptionsFromValues($this->config['blacklisted']), 'settings' => '{tags: true}']),
+				$this->settingsOption('code-editor', 'blacklistedMessage', ['mode' => 'html']),
+			],
+			'Logs' => [
+				$this->settingsOption('folder', 'logLocation', ['label' => 'Log Save Path', 'help' => 'Folder path to save Organizr Logs - Please test before saving', 'value' => $this->logLocation()]),
+				$this->settingsOption('select', 'logLevel', ['label' => 'Log Level', 'options' => $this->logLevels()]),
+				$this->settingsOption('switch', 'includeDatabaseQueriesInDebug', ['label' => 'Include Database Queries', 'help' => 'Include Database queries in debug logs']),
+				$this->settingsOption('number', 'maxLogFiles', ['label' => 'Maximum Log Files', 'help' => 'Number of log files to preserve', 'attr' => 'min="1"']),
+				$this->settingsOption('select', 'logLiveUpdateRefresh', ['label' => 'Live Update Refresh', 'options' => $this->timeOptions()]),
+				$this->settingsOption('select', 'logPageSize', ['label' => 'Log Page Size', 'options' => [['name' => '10 Items', 'value' => '10'], ['name' => '25 Items', 'value' => '25'], ['name' => '50 Items', 'value' => '50'], ['name' => '100 Items', 'value' => '100']]]),
+				$this->settingsOption('switch', 'sendLogsToSlack', ['label' => 'Send Logs to Slack', 'help' => 'Send Logs to Slack as well']),
+				$this->settingsOption('select', 'slackLogLevel', ['label' => 'Slack Log Level', 'options' => $this->logLevels()]),
+				$this->settingsOption('url', 'slackLogWebhook', ['label' => 'Slack Webhook URL', 'help' => 'If using Discord make sure to end the URL with /slack']),
+				$this->settingsOption('input', 'slackLogWebHookChannel', ['label' => 'Slack Channel for Webhook', 'help' => 'Channel ID for webhook - Not needed for Discord']),
+				$this->settingsOption('blank'),
+				$this->settingsOption('test', 'slack-logs', ['label' => 'Test Slack', 'text' => 'Test Slack', 'help' => 'Test only sends a warning message so make sure Slack Log Level is Warning when testing']),
+			],
+			'Cron' => [
+				$this->settingsOption('cron-file'),
+				$this->settingsOption('blank'),
+				$this->settingsOption('enable', 'autoUpdateCronEnabled', ['label' => 'Auto-Update Organizr']),
+				$this->settingsOption('cron', 'autoUpdateCronSchedule'),
+				$this->settingsOption('enable', 'autoBackupCronEnabled', ['label' => 'Auto-Backup Organizr']),
+				$this->settingsOption('cron', 'autoBackupCronSchedule'),
+				$this->settingsOption('number', 'keepBackupsCountCron', ['label' => '# Backups Keep', 'help' => 'Number of backups to keep', 'attr' => 'min="1"']),
+				$this->settingsOption('folder', 'backupLocation', ['label' => 'Backup Save Path', 'help' => 'Folder path to save Organizr Backups - Please test before saving', 'value' => $this->getOrganizrBackupLocation()]),
+				$this->settingsOption('blank'),
+
+			],
+			'Login' => [
+				$this->settingsOption('password', 'registrationPassword', ['label' => 'Registration Password', 'help' => 'Sets the password for the Registration form on the login screen']),
+				$this->settingsOption('switch', 'hideRegistration', ['label' => 'Hide Registration', 'help' => 'Enable this to hide the Registration button on the login screen']),
+				$this->settingsOption('number', 'rememberMeDays', ['label' => 'Remember Me Length', 'help' => 'Number of days cookies and tokens will be valid for', 'attr' => 'min="1"']),
+				$this->settingsOption('switch', 'rememberMe', ['label' => 'Remember Me', 'help' => 'Default status of Remember Me button on login screen']),
+				$this->settingsOption('multiple-url', 'localIPList', ['label' => 'Override Local IP or Subnet', 'help' => 'IPv4 only at the moment - This will set your login as local if your IP falls within the From and To']),
+				$this->settingsOption('input', 'wanDomain', ['label' => 'WAN Domain', 'placeholder' => 'only domain and tld - i.e. domain.com', 'help' => 'Enter domain if you wish to be forwarded to a local address - Local Address filled out on next item']),
+				$this->settingsOption('url', 'localAddress', ['label' => 'Local Address', 'placeholder' => 'http://home.local', 'help' => 'Full local address of organizr install - i.e. http://home.local or http://192.168.0.100']),
+				$this->settingsOption('switch', 'enableLocalAddressForward', ['label' => 'Enable Local Address Forward', 'help' => 'Enables the local address forward if on local address and accessed from WAN Domain']),
+				$this->settingsOption('switch', 'disableRecoverPass', ['label' => 'Disable Recover Password', 'help' => 'Disables recover password area']),
+				$this->settingsOption('input', 'customForgotPassText', ['label' => 'Custom Recover Password Text', 'help' => 'Text or HTML for recovery password section']),
+				$this->settingsOption('switch', 'bypassLoginForLocal', ['label' => 'Bypass Login For Local Access', 'help' => 'Disables login and logs user in with default User Id']),
+				$this->settingsOption('orguser', 'localLoginUserId', ['label' => 'Local User Id', 'help' => 'User Id to login the user when bypassing login']),
+			],
+			'Auth Proxy' => [
+				$this->settingsOption('switch', 'authProxyEnabled', ['label' => 'Auth Proxy', 'help' => 'Enable option to set Auth Proxy Header Login']),
+				$this->settingsOption('input', 'authProxyWhitelist', ['label' => 'Auth Proxy Whitelist', 'placeholder' => 'i.e. 10.0.0.0/24 or 10.0.0.20', 'help' => 'IPv4 only at the moment - This must be set to work, will accept subnet or IP address']),
+				$this->settingsOption('input', 'authProxyHeaderName', ['label' => 'Auth Proxy Header Name', 'placeholder' => 'i.e. X-Forwarded-User', 'help' => 'Please choose a unique value for added security']),
+				$this->settingsOption('input', 'authProxyHeaderNameEmail', ['label' => 'Auth Proxy Header Name for Email', 'placeholder' => 'i.e. X-Forwarded-Email', 'help' => 'Please choose a unique value for added security']),
+				$this->settingsOption('switch', 'authProxyOverrideLogout', ['label' => 'Override Logout', 'help' => 'Enable option to set custom Logout URL for Auth Proxy']),
+				$this->settingsOption('input', 'authProxyLogoutURL', ['label' => 'Logout URL', 'help' => 'Logout URL to redirect user for Auth Proxy']),
+			],
+			'Ping' => [
+				$this->settingsOption('auth', 'pingAuth'),
+				$this->settingsOption('auth', 'pingAuthMessage', ['label' => 'Minimum Authentication for Message and Sound']),
+				$this->settingsOption('select', 'pingOnlineSound', ['label' => 'Online Sound', 'options' => $this->getSounds()]),
+				$this->settingsOption('select', 'pingOfflineSound', ['label' => 'Offline Sound', 'options' => $this->getSounds()]),
+				$this->settingsOption('switch', 'pingMs', ['label' => 'Show Ping Time']),
+				$this->settingsOption('switch', 'statusSounds', ['label' => 'Enable Notify Sounds', 'help' => 'Will play a sound if the server goes down and will play sound if comes back up.']),
+				$this->settingsOption('auth', 'pingAuthMs', ['label' => 'Minimum Authentication for Time Display']),
+				$this->settingsOption('refresh', 'adminPingRefresh', ['label' => 'Admin Refresh Seconds']),
+				$this->settingsOption('refresh', 'otherPingRefresh', ['label' => 'Everyone Refresh Seconds']),
+			],
+			'Certificate' => [
+				$this->settingsOption('html', '', ['override' => 12,
+						'html' => '
+					<script>
+						let myDropzone = new Dropzone("#upload-custom-certificate", {
+							url: "api/v2/certificate/custom",
+							headers:{ "formKey": local("g","formKey") },
+							init: function() {
+								this.on("complete", function(file) {
+									if(file["status"] === "success"){
+										$(".custom-certificate-status").html("<span lang=\"en\">Custom Certificate Loaded</span>");
+									}else{
+										$(".custom-certificate-status").html("<span lang=\"en\">Error Saving file...</span>");
+									}
+								});
+							}
+						});
+					</script>
+					<div class="row">
+						<div class="col-lg-12">
+							<div class="panel panel-info">
+								<div class="panel-heading"><span lang="en">Notice</span></div>
+								<div class="panel-wrapper collapse in" aria-expanded="true">
+									<div class="panel-body">
+										<span lang="en">By default, Organizr uses certificates from https://curl.se/docs/caextract.html<br/>If you would like to use your own certificate, please upload it below.  You will then need to enable each homepage item to use it.</span>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="row">
+						<div class="col-md-12">
+							<div class="white-box">
+								<h3 class="box-title m-b-0" lang="en">Custom Certificate Status</h3>
+								<p class="text-muted m-b-30 custom-certificate-status">' . $certificateStatus . '</p>
+								<form action="#" class="dropzone dz-clickable" id="upload-custom-certificate">
+									<div class="dz-default dz-message"><span lang="en">Drop Certificate file here to upload</span></div>
+								</form>
+							</div>
+						</div>
+					</div>
+					']
 				)
-			),
-			'API' => array(
-				array(
-					'type' => 'password-alt',
-					'name' => 'organizrAPI',
-					'label' => 'Organizr API',
-					'value' => $this->config['organizrAPI']
-				),
-				array(
-					'type' => 'button',
-					'label' => 'Generate New API Key',
-					'class' => 'newAPIKey',
-					'icon' => 'fa fa-refresh',
-					'text' => 'Generate'
-				)
-			),
-			'Authentication' => array(
-				array(
-					'type' => 'select',
-					'name' => 'authType',
-					'id' => 'authSelect',
-					'label' => 'Authentication Type',
-					'value' => $this->config['authType'],
-					'options' => $this->getAuthTypes()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'authBackend',
-					'id' => 'authBackendSelect',
-					'label' => 'Authentication Backend',
-					'class' => 'backendAuth switchAuth',
-					'value' => $this->config['authBackend'],
-					'options' => $this->getAuthBackends()
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'plexToken',
-					'class' => 'plexAuth switchAuth',
-					'label' => 'Plex Token',
-					'value' => $this->config['plexToken'],
-					'placeholder' => 'Use Get Token Button'
-				),
-				array(
-					'type' => 'button',
-					'label' => 'Get Plex Token',
-					'class' => 'getPlexTokenAuth plexAuth switchAuth',
-					'icon' => 'fa fa-ticket',
-					'text' => 'Retrieve',
-					'attr' => 'onclick="showPlexTokenForm(\'#settings-main-form [name=plexToken]\')"'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'plexID',
-					'class' => 'plexAuth switchAuth',
-					'label' => 'Plex Machine',
-					'value' => $this->config['plexID'],
-					'placeholder' => 'Use Get Plex Machine Button'
-				),
-				array(
-					'type' => 'button',
-					'label' => 'Get Plex Machine',
-					'class' => 'getPlexMachineAuth plexAuth switchAuth',
-					'icon' => 'fa fa-id-badge',
-					'text' => 'Retrieve',
-					'attr' => 'onclick="showPlexMachineForm(\'#settings-main-form [name=plexID]\')"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'plexAdmin',
-					'label' => 'Plex Admin Username',
-					'class' => 'plexAuth switchAuth',
-					'value' => $this->config['plexAdmin'],
-					'placeholder' => 'Admin username for Plex'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'plexoAuth',
-					'label' => 'Enable Plex oAuth',
-					'class' => 'plexAuth switchAuth',
-					'value' => $this->config['plexoAuth']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'plexStrictFriends',
-					'label' => 'Strict Plex Friends ',
-					'class' => 'plexAuth switchAuth',
-					'value' => $this->config['plexStrictFriends'],
-					'help' => 'Enabling this will only allow Friends that have shares to the Machine ID entered above to login, Having this disabled will allow all Friends on your Friends list to login'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ignoreTFALocal',
-					'label' => 'Ignore External 2FA on Local Subnet',
-					'value' => $this->config['ignoreTFALocal'],
-					'help' => 'Enabling this will bypass external 2FA security if user is on local Subnet'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'authBackendHost',
-					'class' => 'ldapAuth ftpAuth switchAuth',
-					'label' => 'Host Address',
-					'value' => $this->config['authBackendHost'],
-					'placeholder' => 'http{s) | ftp(s) | ldap(s)://hostname:port'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'authBaseDN',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Host Base DN',
-					'value' => $this->config['authBaseDN'],
-					'placeholder' => 'cn=%s,dc=sub,dc=domain,dc=com'
-				),
-				array(
-					'type' => 'select',
-					'name' => 'ldapType',
-					'id' => 'ldapType',
-					'label' => 'LDAP Backend Type',
-					'class' => 'ldapAuth switchAuth',
-					'value' => $this->config['ldapType'],
-					'options' => $this->getLDAPOptions()
-				),
-				array(
-					'type' => 'input',
-					'name' => 'authBackendHostPrefix',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Account Prefix',
-					'id' => 'authBackendHostPrefix-input',
-					'value' => $this->config['authBackendHostPrefix'],
-					'placeholder' => 'Account prefix - i.e. Controller\ from Controller\Username for AD - uid= for OpenLDAP'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'authBackendHostSuffix',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Account Suffix',
-					'id' => 'authBackendHostSuffix-input',
-					'value' => $this->config['authBackendHostSuffix'],
-					'placeholder' => 'Account suffix - start with comma - ,ou=people,dc=domain,dc=tld'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'ldapBindUsername',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Bind Username',
-					'value' => $this->config['ldapBindUsername'],
-					'placeholder' => ''
-				),
-				array(
-					'type' => 'password',
-					'name' => 'ldapBindPassword',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Password',
-					'value' => $this->config['ldapBindPassword']
-				),
-				array(
-					'type' => 'html',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Account DN',
-					'html' => '<span id="accountDN" class="ldapAuth switchAuth">' . $this->config['authBackendHostPrefix'] . 'TestAcct' . $this->config['authBackendHostSuffix'] . '</span>'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ldapSSL',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Enable LDAP SSL',
-					'value' => $this->config['ldapSSL'],
-					'help' => 'This will enable the use of SSL for LDAP connections'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ldapSSL',
-					'class' => 'ldapAuth switchAuth',
-					'label' => 'Enable LDAP TLS',
-					'value' => $this->config['ldapTLS'],
-					'help' => 'This will enable the use of TLS for LDAP connections'
-				),
-				array(
-					'type' => 'button',
-					'name' => 'test-button-ldap',
-					'label' => 'Test Connection',
-					'icon' => 'fa fa-flask',
-					'class' => 'ldapAuth switchAuth',
-					'text' => 'Test Connection',
-					'attr' => 'onclick="testAPIConnection(\'ldap\')"',
-					'help' => 'Remember! Please save before using the test button!'
-				),
-				array(
-					'type' => 'button',
-					'name' => 'test-button-ldap-login',
-					'label' => 'Test Login',
-					'icon' => 'fa fa-flask',
-					'class' => 'ldapAuth switchAuth',
-					'text' => 'Test Login',
-					'attr' => 'onclick="showLDAPLoginTest()"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'embyURL',
-					'class' => 'embyAuth switchAuth',
-					'label' => 'Emby URL',
-					'value' => $this->config['embyURL'],
-					'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'embyToken',
-					'class' => 'embyAuth switchAuth',
-					'label' => 'Emby Token',
-					'value' => $this->config['embyToken'],
-					'placeholder' => ''
-				),
-				array(
-					'type' => 'input',
-					'name' => 'jellyfinURL',
-					'class' => 'jellyfinAuth switchAuth',
-					'label' => 'Jellyfin URL',
-					'value' => $this->config['jellyfinURL'],
-					'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'jellyfinToken',
-					'class' => 'jellyfinAuth switchAuth',
-					'label' => 'Jellyfin Token',
-					'value' => $this->config['jellyfinToken'],
-					'placeholder' => ''
-				),
-			),
-			'Security' => array(
-				array(
-					'type' => 'number',
-					'name' => 'loginAttempts',
-					'label' => 'Max Login Attempts',
-					'value' => $this->config['loginAttempts'],
-					'placeholder' => ''
-				),
-				array(
-					'type' => 'select',
-					'name' => 'loginLockout',
-					'label' => 'Login Lockout Seconds',
-					'value' => $this->config['loginLockout'],
-					'options' => $this->timeOptions()
-				),
-				array(
-					'type' => 'number',
-					'name' => 'lockoutTimeout',
-					'label' => 'Inactivity Timer [Minutes]',
-					'value' => $this->config['lockoutTimeout'],
-					'placeholder' => ''
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'lockoutSystem',
-					'label' => 'Inactivity Lock',
-					'value' => $this->config['lockoutSystem']
-				),
-				array(
-					'type' => 'select',
-					'name' => 'lockoutMinAuth',
-					'label' => 'Lockout Groups From',
-					'value' => $this->config['lockoutMinAuth'],
-					'options' => $this->groupSelect()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'lockoutMaxAuth',
-					'label' => 'Lockout Groups To',
-					'value' => $this->config['lockoutMaxAuth'],
-					'options' => $this->groupSelect()
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'traefikAuthEnable',
-					'label' => 'Enable Traefik Auth Redirect',
-					'help' => 'This will enable the webserver to forward errors so traefik will accept them',
-					'value' => $this->config['traefikAuthEnable']
-				),
-				array(
-					'type' => 'input',
-					'name' => 'traefikDomainOverride',
-					'label' => 'Traefik Domain for Return Override',
-					'value' => $this->config['traefikDomainOverride'],
-					'help' => 'Please use a FQDN on this URL Override',
-					'placeholder' => 'http(s)://domain'
-				),
-				array(
-					'type' => 'select',
-					'name' => 'debugAreaAuth',
-					'label' => 'Minimum Authentication for Debug Area',
-					'value' => $this->config['debugAreaAuth'],
-					'options' => $this->groupSelect()
-				),
-				array(
-					'type' => 'select2',
-					'class' => 'select2-multiple',
-					'id' => 'sandbox-select',
-					'name' => 'sandbox',
-					'label' => 'iFrame Sandbox',
-					'value' => $this->config['sandbox'],
-					'help' => 'WARNING! This can potentially mess up your iFrames',
-					'options' => array(
-						array(
-							'name' => 'Allow Presentation',
-							'value' => 'allow-presentation'
-						),
-						array(
-							'name' => 'Allow Forms',
-							'value' => 'allow-forms'
-						),
-						array(
-							'name' => 'Allow Same Origin',
-							'value' => 'allow-same-origin'
-						),
-						array(
-							'name' => 'Allow Pointer Lock',
-							'value' => 'allow-pointer-lock'
-						),
-						array(
-							'name' => 'Allow Scripts',
-							'value' => 'allow-scripts'
-						), array(
-							'name' => 'Allow Popups',
-							'value' => 'allow-popups'
-						),
-						array(
-							'name' => 'Allow Modals',
-							'value' => 'allow-modals'
-						),
-						array(
-							'name' => 'Allow Top Navigation',
-							'value' => 'allow-top-navigation'
-						),
-						array(
-							'name' => 'Allow Downloads',
-							'value' => 'allow-downloads'
-						),
-					)
-				)
-			),
-			'Performance' => array(
-				array(
-					'type' => 'switch',
-					'name' => 'performanceDisableIconDropdown',
-					'label' => 'Disable Icon Dropdown',
-					'help' => 'Disable select dropdown boxes on new and edit tab forms',
-					'value' => $this->config['performanceDisableIconDropdown'],
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'performanceDisableImageDropdown',
-					'label' => 'Disable Image Dropdown',
-					'help' => 'Disable select dropdown boxes on new and edit tab forms',
-					'value' => $this->config['performanceDisableImageDropdown'],
-				),
-			),
-			'Login' => array(
-				array(
-					'type' => 'password-alt',
-					'name' => 'registrationPassword',
-					'label' => 'Registration Password',
-					'help' => 'Sets the password for the Registration form on the login screen',
-					'value' => $this->config['registrationPassword'],
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'hideRegistration',
-					'label' => 'Hide Registration',
-					'help' => 'Enable this to hide the Registration button on the login screen',
-					'value' => $this->config['hideRegistration'],
-				),
-				array(
-					'type' => 'number',
-					'name' => 'rememberMeDays',
-					'label' => 'Remember Me Length',
-					'help' => 'Number of days cookies and tokens will be valid for',
-					'value' => $this->config['rememberMeDays'],
-					'placeholder' => '',
-					'attr' => 'min="1"'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'rememberMe',
-					'label' => 'Remember Me',
-					'help' => 'Default status of Remember Me button on login screen',
-					'value' => $this->config['rememberMe'],
-				),
-				array(
-					'type' => 'input',
-					'name' => 'localIPFrom',
-					'label' => 'Override Local IP From',
-					'value' => $this->config['localIPFrom'],
-					'placeholder' => 'i.e. 123.123.123.123',
-					'help' => 'IPv4 only at the moment - This will set your login as local if your IP falls within the From and To'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'localIPTo',
-					'label' => 'Override Local IP To',
-					'value' => $this->config['localIPTo'],
-					'placeholder' => 'i.e. 123.123.123.123',
-					'help' => 'IPv4 only at the moment - This will set your login as local if your IP falls within the From and To'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'wanDomain',
-					'label' => 'WAN Domain',
-					'value' => $this->config['wanDomain'],
-					'placeholder' => 'only domain and tld - i.e. domain.com',
-					'help' => 'Enter domain if you wish to be forwarded to a local address - Local Address filled out on next item'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'localAddress',
-					'label' => 'Local Address',
-					'value' => $this->config['localAddress'],
-					'placeholder' => 'http://home.local',
-					'help' => 'Full local address of organizr install - i.e. http://home.local or http://192.168.0.100'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'enableLocalAddressForward',
-					'label' => 'Enable Local Address Forward',
-					'help' => 'Enables the local address forward if on local address and accessed from WAN Domain',
-					'value' => $this->config['enableLocalAddressForward'],
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'disableRecoverPass',
-					'label' => 'Disable Recover Password',
-					'help' => 'Disables recover password area',
-					'value' => $this->config['disableRecoverPass'],
-				),
-				array(
-					'type' => 'input',
-					'name' => 'customForgotPassText',
-					'label' => 'Custom Recover Password Text',
-					'value' => $this->config['customForgotPassText'],
-					'placeholder' => '',
-					'help' => 'Text or HTML for recovery password section'
-				),
-			),
-			'Auth Proxy' => array(
-				array(
-					'type' => 'switch',
-					'name' => 'authProxyEnabled',
-					'label' => 'Auth Proxy',
-					'help' => 'Enable option to set Auth Proxy Header Login',
-					'value' => $this->config['authProxyEnabled'],
-				),
-				array(
-					'type' => 'input',
-					'name' => 'authProxyHeaderName',
-					'label' => 'Auth Proxy Header Name',
-					'value' => $this->config['authProxyHeaderName'],
-					'placeholder' => 'i.e. X-Forwarded-User',
-					'help' => 'Please choose a unique value for added security'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'authProxyWhitelist',
-					'label' => 'Auth Proxy Whitelist',
-					'value' => $this->config['authProxyWhitelist'],
-					'placeholder' => 'i.e. 10.0.0.0/24 or 10.0.0.20',
-					'help' => 'IPv4 only at the moment - This must be set to work, will accept subnet or IP address'
-				),
-			),
-			'Ping' => array(
-				array(
-					'type' => 'select',
-					'name' => 'pingAuth',
-					'label' => 'Minimum Authentication',
-					'value' => $this->config['pingAuth'],
-					'options' => $this->groupSelect()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'pingAuthMessage',
-					'label' => 'Minimum Authentication for Message and Sound',
-					'value' => $this->config['pingAuthMessage'],
-					'options' => $this->groupSelect()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'pingOnlineSound',
-					'label' => 'Online Sound',
-					'value' => $this->config['pingOnlineSound'],
-					'options' => $this->getSounds()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'pingOfflineSound',
-					'label' => 'Offline Sound',
-					'value' => $this->config['pingOfflineSound'],
-					'options' => $this->getSounds()
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'pingMs',
-					'label' => 'Show Ping Time',
-					'value' => $this->config['pingMs']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'statusSounds',
-					'label' => 'Enable Notify Sounds',
-					'value' => $this->config['statusSounds'],
-					'help' => 'Will play a sound if the server goes down and will play sound if comes back up.',
-				),
-				array(
-					'type' => 'select',
-					'name' => 'pingAuthMs',
-					'label' => 'Minimum Authentication for Time Display',
-					'value' => $this->config['pingAuthMs'],
-					'options' => $this->groupSelect()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'adminPingRefresh',
-					'label' => 'Admin Refresh Seconds',
-					'value' => $this->config['adminPingRefresh'],
-					'options' => $this->timeOptions()
-				),
-				array(
-					'type' => 'select',
-					'name' => 'otherPingRefresh',
-					'label' => 'Everyone Refresh Seconds',
-					'value' => $this->config['otherPingRefresh'],
-					'options' => $this->timeOptions()
-				),
-			)
-		);
+			],
+		];
+		if ($this->config['driver'] == 'sqlite3') {
+			$database = [
+				'Database' => [
+					$this->settingsOption('notice', '', ['notice' => 'danger', 'title' => 'Warning', 'body' => 'This feature is experimental - You may face unexpected database is locked errors in logs']),
+					$this->settingsOption('html', '', ['label' => 'Journal Mode Status', 'html' => '<script>getJournalMode();</script><h4 class="journal-mode font-bold text-uppercase"><i class="fa fa-spin fa-circle-o-notch"></i></h4>']),
+					$this->settingsOption('button', '', ['label' => 'Set DELETE Mode (Default)', 'icon' => 'icon-notebook', 'text' => 'Set', 'attr' => 'onclick="setJournalMode(\'DELETE\')"']),
+					$this->settingsOption('button', '', ['label' => 'Set WAL Mode', 'icon' => 'icon-notebook', 'text' => 'Set', 'attr' => 'onclick="setJournalMode(\'WAL\')"']),
+				]
+			];
+			$settings = array_merge($settings, $database);
+		}
+		ksort($settings);
+		return $settings;
 	}
-	
+
 	public function getSettingsSSO()
 	{
-		return array(
-			'FYI' => array(
-				array(
-					'type' => 'html',
-					'label' => 'Important Information',
-					'override' => 12,
-					'html' => '
-				<div class="row">
+		return [
+			'FYI' => [
+				$this->settingsOption('html', '', ['override' => 12,
+						'html' => '
+						<div class="row">
 							<div class="col-lg-12">
-								<div class="panel panel-info">
-									<div class="panel-heading">
-										<span lang="en">Notice</span>
-									</div>
+								<div class="panel panel-primary">
+									<div class="panel-heading"><span lang="en">Please Read First</span></div>
 									<div class="panel-wrapper collapse in" aria-expanded="true">
 										<div class="panel-body">
+											<span lang="en">Using multiple SSO application will cause your Cookie Header item to increase.  If you haven\'t increased it by now, please follow this guide</span>
+											<br/><br/>
+											<div class="row">
+												<div class="col-lg-2 col-sm-4 col-xs-12">
+													<a href="https://docs.organizr.app/help/faq/organizr-login-error" target="_blank" class="btn btn-block btn-primary text-white" lang="en">Cookie Header Guide</a>
+												</div>
+											</div>
+											<br/>
 											<span lang="en">This is not the same as database authentication - i.e. Plex Authentication | Emby Authentication | FTP Authentication<br/>Click Main on the sub-menu above.</span>
 										</div>
 									</div>
 								</div>
 							</div>
-						</div>
-				'
-				)
-			),
-			'Plex' => array(
-				array(
-					'type' => 'password-alt',
-					'name' => 'plexToken',
-					'label' => 'Plex Token',
-					'value' => $this->config['plexToken'],
-					'placeholder' => 'Use Get Token Button'
+						</div>'
+					]
 				),
-				array(
-					'type' => 'button',
-					'label' => 'Get Plex Token',
-					'icon' => 'fa fa-ticket',
-					'text' => 'Retrieve',
-					'attr' => 'onclick="showPlexTokenForm(\'#sso-form [name=plexToken]\')"'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'plexID',
-					'label' => 'Plex Machine',
-					'value' => $this->config['plexID'],
-					'placeholder' => 'Use Get Plex Machine Button'
-				),
-				array(
-					'type' => 'button',
-					'label' => 'Get Plex Machine',
-					'icon' => 'fa fa-id-badge',
-					'text' => 'Retrieve',
-					'attr' => 'onclick="showPlexMachineForm(\'#sso-form [name=plexID]\')"'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'plexAdmin',
-					'label' => 'Admin Username',
-					'value' => $this->config['plexAdmin'],
-					'placeholder' => 'Admin username for Plex'
-				),
-				array(
-					'type' => 'blank',
-					'label' => ''
-				),
-				array(
-					'type' => 'html',
-					'label' => 'Plex Note',
-					'html' => '<span lang="en">Please make sure both Token and Machine are filled in</span>'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ssoPlex',
-					'label' => 'Enable',
-					'value' => $this->config['ssoPlex']
-				)
-			),
-			'Tautulli' => array(
-				array(
-					'type' => 'input',
-					'name' => 'tautulliURL',
-					'label' => 'Tautulli URL',
-					'value' => $this->config['tautulliURL'],
-					'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ssoTautulli',
-					'label' => 'Enable',
-					'value' => $this->config['ssoTautulli']
-				)
-			),
-			'Overseerr' => array(
-				array(
-					'type' => 'input',
-					'name' => 'overseerrURL',
-					'label' => 'Overseerr URL',
-					'value' => $this->config['overseerrURL'],
-					'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'overseerrToken',
-					'label' => 'Token',
-					'value' => $this->config['overseerrToken']
-				),
-				array(
-					'type' => 'input',
-					'name' => 'overseerrFallbackUser',
-					'label' => 'Overseerr Fallback User',
-					'value' => $this->config['overseerrFallbackUser'],
-					'help' => 'Organizr will request an Overseerr User Token based off of this user credentials',
-					'attr' => 'disabled'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'overseerrFallbackPassword',
-					'label' => 'Overseerr Fallback Password',
-					'value' => $this->config['overseerrFallbackPassword'],
-					'attr' => 'disabled'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ssoOverseerr',
-					'label' => 'Enable',
-					'value' => $this->config['ssoOverseerr']
-				)
-			),
-			'Petio' => array(
-				array(
-					'type' => 'input',
-					'name' => 'petioURL',
-					'label' => 'Petio URL',
-					'value' => $this->config['petioURL'],
-					'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'petioToken',
-					'label' => 'Token',
-					'value' => $this->config['petioToken']
-				),
-				array(
-					'type' => 'input',
-					'name' => 'petioFallbackUser',
-					'label' => 'Petio Fallback User',
-					'value' => $this->config['petioFallbackUser'],
-					'help' => 'Organizr will request an Petio User Token based off of this user credentials',
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'petioFallbackPassword',
-					'label' => 'Petio Fallback Password',
-					'value' => $this->config['petioFallbackPassword'],
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ssoPetio',
-					'label' => 'Enable',
-					'value' => $this->config['ssoPetio']
-				)
-			),
-			'Ombi' => array(
-				array(
-					'type' => 'input',
-					'name' => 'ombiURL',
-					'label' => 'Ombi URL',
-					'value' => $this->config['ombiURL'],
-					'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'ombiToken',
-					'label' => 'Token',
-					'value' => $this->config['ombiToken']
-				),
-				array(
-					'type' => 'input',
-					'name' => 'ombiFallbackUser',
-					'label' => 'Ombi Fallback User',
-					'value' => $this->config['ombiFallbackUser'],
-					'help' => 'Organizr will request an Ombi User Token based off of this user credentials'
-				),
-				array(
-					'type' => 'password-alt',
-					'name' => 'ombiFallbackPassword',
-					'label' => 'Ombi Fallback Password',
-					'value' => $this->config['ombiFallbackPassword']
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ssoOmbi',
-					'label' => 'Enable',
-					'value' => $this->config['ssoOmbi']
-				)
-			),
-			'Jellyfin' => array(
-				array(
-					'type' => 'input',
-					'name' => 'jellyfinURL',
-					'label' => 'Jellyfin API URL',
-					'value' => $this->config['jellyfinURL'],
-					'help' => 'Please make sure to use the local address to the API',
-					'placeholder' => 'http(s)://hostname:port'
-				),
-				array(
-					'type' => 'input',
-					'name' => 'jellyfinSSOURL',
-					'label' => 'Jellyfin SSO URL',
-					'value' => $this->config['jellyfinSSOURL'],
-					'help' => 'Please make sure to use the same (sub)domain to access Jellyfin as Organizr\'s',
-					'placeholder' => 'http(s)://domain.com'
-				),
-				array(
-					'type' => 'switch',
-					'name' => 'ssoJellyfin',
-					'label' => 'Enable',
-					'value' => $this->config['ssoJellyfin']
-				)
-			)
-		);
+			],
+			'Plex' => [
+				$this->settingsOption('token', 'plexToken'),
+				$this->settingsOption('button', '', ['label' => 'Get Plex Token', 'icon' => 'fa fa-ticket', 'text' => 'Retrieve', 'attr' => 'onclick="PlexOAuth(oAuthSuccess,oAuthError, oAuthMaxRetry, null, null, \'#sso-form [name=plexToken]\')"']),
+				$this->settingsOption('password-alt', 'plexID', ['label' => 'Plex Machine']),
+				$this->settingsOption('button', '', ['label' => 'Get Plex Machine', 'icon' => 'fa fa-id-badge', 'text' => 'Retrieve', 'attr' => 'onclick="showPlexMachineForm(\'#sso-form [name=plexID]\')"']),
+				$this->settingsOption('input', 'plexAdmin', ['label' => 'Plex Admin Username or Email']),
+				$this->settingsOption('blank'),
+				$this->settingsOption('html', 'Plex Note', ['html' => '<span lang="en">Please make sure both Token and Machine are filled in</span>']),
+				$this->settingsOption('enable', 'ssoPlex'),
+			],
+			'Tautulli' => [
+				$this->settingsOption('multiple-url', 'tautulliURL'),
+				$this->settingsOption('auth', 'ssoTautulliAuth'),
+				$this->settingsOption('enable', 'ssoTautulli'),
+			],
+			'Overseerr' => [
+				$this->settingsOption('url', 'overseerrURL'),
+				$this->settingsOption('token', 'overseerrToken'),
+				$this->settingsOption('username', 'overseerrFallbackUser', ['label' => 'Overseerr Fallback Email', 'help' => 'DO NOT SET THIS TO YOUR ADMIN ACCOUNT. We recommend you create a local account as a "catch all" for when Organizr is unable to perform SSO.  Organizr will request a User Token based off of this user credentials']),
+				$this->settingsOption('password', 'overseerrFallbackPassword', ['label' => 'Overseerr Fallback Password']),
+				$this->settingsOption('enable', 'ssoOverseerr'),
+			],
+			'Petio' => [
+				$this->settingsOption('url', 'petioURL'),
+				$this->settingsOption('token', 'petioToken'),
+				$this->settingsOption('username', 'petioFallbackUser', ['label' => 'Petio Fallback Email', 'help' => 'DO NOT SET THIS TO YOUR ADMIN ACCOUNT. We recommend you create a local account as a "catch all" for when Organizr is unable to perform SSO.  Organizr will request a User Token based off of this user credentials']),
+				$this->settingsOption('password', 'petioFallbackPassword', ['label' => 'Petio Fallback Password']),
+				$this->settingsOption('enable', 'ssoPetio'),
+			],
+			'Ombi' => [
+				$this->settingsOption('url', 'ombiURL'),
+				$this->settingsOption('token', 'ombiToken'),
+				$this->settingsOption('username', 'ombiFallbackUser', ['label' => 'Ombi Fallback Email', 'help' => 'DO NOT SET THIS TO YOUR ADMIN ACCOUNT. We recommend you create a local account as a "catch all" for when Organizr is unable to perform SSO.  Organizr will request a User Token based off of this user credentials']),
+				$this->settingsOption('password', 'ombiFallbackPassword', ['label' => 'Ombi Fallback Password']),
+				$this->settingsOption('enable', 'ssoOmbi'),
+			],
+			'Jellyfin' => [
+				$this->settingsOption('url', 'jellyfinURL', ['label' => 'Jellyfin API URL', 'help' => 'Please make sure to use the local address to the API']),
+				$this->settingsOption('url', 'jellyfinSSOURL', ['label' => 'Jellyfin SSO URL', 'help' => 'Please make sure to use the same (sub)domain to access Jellyfin as Organizr\'s']),
+				$this->settingsOption('enable', 'ssoJellyfin'),
+			],
+			'Komga' => [
+				$this->settingsOption('url', 'komgaURL'),
+				$this->settingsOption('auth', 'ssoKomgaAuth'),
+				$this->settingsOption('enable', 'ssoKomga'),
+				$this->settingsOption('blank'),
+				$this->settingsOption('username', 'komgaFallbackUser', ['label' => 'Komga Fallback Email', 'help' => 'DO NOT SET THIS TO YOUR ADMIN ACCOUNT. We recommend you create a local account as a "catch all" for when Organizr is unable to perform SSO.  Organizr will request a User Token based off of this user credentials']),
+				$this->settingsOption('password', 'komgaFallbackPassword', ['label' => 'Komga Fallback Password']),
+				$this->settingsOption('password', 'komgaSSOMasterPassword', ['label' => 'Komga Master Password', 'help' => 'Sets master password if using oAuth backend - This will set the password on the login form for logins using oAuth where no password is supplied.']),
+			],
+			'OIDC Global' => [
+				$this->settingsOption('enable', 'oidcEnabled', ['label' => 'Enable OIDC Authentication']),
+				$this->settingsOption('switch', 'oidcAutoRedirect', ['label' => 'Auto-Redirect to OIDC', 'help' => 'Automatically redirect to OIDC provider on login page (add #noredirect to URL to bypass)']),
+				$this->settingsOption('select', 'oidcAutoRedirectProvider', ['label' => 'Auto-Redirect Provider', 'options' => [
+					['name' => 'None', 'value' => ''],
+					['name' => 'Authentik', 'value' => 'authentik'],
+					['name' => 'Keycloak', 'value' => 'keycloak'],
+					['name' => 'PocketID', 'value' => 'pocketid'],
+					['name' => 'Zitadel', 'value' => 'zitadel'],
+				]]),
+				$this->settingsOption('url', 'oidcAutoRedirectLogoutUrl', ['label' => 'Custom Logout URL', 'help' => 'Redirect to this URL after logout (e.g., OIDC provider logout endpoint)']),
+				$this->settingsOption('blank'),
+				$this->settingsOption('switch', 'oidcAutoCreateUsers', ['label' => 'Auto-Create Users', 'help' => 'Automatically create users on first OIDC login']),
+				$this->settingsOption('switch', 'oidcLinkExistingUsers', ['label' => 'Link Existing Users', 'help' => 'Link OIDC accounts to existing Organizr users by email']),
+				$this->settingsOption('switch', 'oidcUpdateGroupsOnLogin', ['label' => 'Update Groups on Login', 'help' => 'Re-sync group membership from OIDC on each login']),
+				$this->settingsOption('select', 'oidcDefaultGroupId', ['label' => 'Default Group', 'help' => 'Group assigned to new OIDC users if no mapping matches', 'options' => $this->groupSelect()]),
+				$this->settingsOption('blank'),
+				$this->settingsOption('input', 'oidcGroupClaimName', ['label' => 'Group Claim Name', 'placeholder' => 'groups', 'help' => 'JWT claim containing user groups']),
+				$this->settingsOption('select', 'oidcGroupMappingMode', ['label' => 'Group Mapping Mode', 'help' => 'How to handle multiple matching groups', 'options' => [
+					['name' => 'First Match', 'value' => 'first'],
+					['name' => 'Highest Privilege (lowest ID)', 'value' => 'highest_privilege'],
+					['name' => 'Lowest Privilege (highest ID)', 'value' => 'lowest_privilege'],
+				]]),
+				$this->settingsOption('textbox', 'oidcGroupMappings', ['label' => 'Group Mappings (JSON)', 'help' => 'Map OIDC groups to Organizr group IDs. Example: {"oidc-admins": 0, "oidc-users": 3}']),
+			],
+			'OIDC: Authentik' => [
+				$this->settingsOption('enable', 'oidcAuthentikEnabled', ['label' => 'Enable Authentik']),
+				$this->settingsOption('input', 'oidcAuthentikName', ['label' => 'Display Name', 'placeholder' => 'Authentik']),
+				$this->settingsOption('url', 'oidcAuthentikDiscoveryUrl', ['label' => 'Discovery URL', 'help' => 'e.g., https://authentik.example.com/application/o/organizr/.well-known/openid-configuration']),
+				$this->settingsOption('input', 'oidcAuthentikClientId', ['label' => 'Client ID']),
+				$this->settingsOption('password', 'oidcAuthentikClientSecret', ['label' => 'Client Secret']),
+				$this->settingsOption('input', 'oidcAuthentikScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email,groups']),
+				$this->settingsOption('input', 'oidcAuthentikGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Leave empty to use global setting']),
+				$this->settingsOption('button', 'testOIDCAuthentik', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'authentik\')"']),
+			],
+			'OIDC: Keycloak' => [
+				$this->settingsOption('enable', 'oidcKeycloakEnabled', ['label' => 'Enable Keycloak']),
+				$this->settingsOption('input', 'oidcKeycloakName', ['label' => 'Display Name', 'placeholder' => 'Keycloak']),
+				$this->settingsOption('url', 'oidcKeycloakDiscoveryUrl', ['label' => 'Discovery URL', 'help' => 'e.g., https://keycloak.example.com/realms/master/.well-known/openid-configuration']),
+				$this->settingsOption('input', 'oidcKeycloakClientId', ['label' => 'Client ID']),
+				$this->settingsOption('password', 'oidcKeycloakClientSecret', ['label' => 'Client Secret']),
+				$this->settingsOption('input', 'oidcKeycloakScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email']),
+				$this->settingsOption('input', 'oidcKeycloakGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Leave empty to use global setting']),
+				$this->settingsOption('button', 'testOIDCKeycloak', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'keycloak\')"']),
+			],
+			'OIDC: PocketID' => [
+				$this->settingsOption('enable', 'oidcPocketidEnabled', ['label' => 'Enable PocketID']),
+				$this->settingsOption('input', 'oidcPocketidName', ['label' => 'Display Name', 'placeholder' => 'PocketID']),
+				$this->settingsOption('url', 'oidcPocketidDiscoveryUrl', ['label' => 'Discovery URL', 'help' => 'e.g., https://pocketid.example.com/.well-known/openid-configuration']),
+				$this->settingsOption('input', 'oidcPocketidClientId', ['label' => 'Client ID']),
+				$this->settingsOption('password', 'oidcPocketidClientSecret', ['label' => 'Client Secret']),
+				$this->settingsOption('input', 'oidcPocketidScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email']),
+				$this->settingsOption('input', 'oidcPocketidGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Leave empty to use global setting']),
+				$this->settingsOption('button', 'testOIDCPocketid', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'pocketid\')"']),
+			],
+			'OIDC: Zitadel' => [
+				$this->settingsOption('enable', 'oidcZitadelEnabled', ['label' => 'Enable Zitadel']),
+				$this->settingsOption('input', 'oidcZitadelName', ['label' => 'Display Name', 'placeholder' => 'Zitadel']),
+				$this->settingsOption('url', 'oidcZitadelDiscoveryUrl', ['label' => 'Discovery URL', 'help' => 'e.g., https://zitadel.example.com/.well-known/openid-configuration']),
+				$this->settingsOption('input', 'oidcZitadelClientId', ['label' => 'Client ID']),
+				$this->settingsOption('password', 'oidcZitadelClientSecret', ['label' => 'Client Secret']),
+				$this->settingsOption('input', 'oidcZitadelScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email,urn:zitadel:iam:org:project:roles']),
+				$this->settingsOption('input', 'oidcZitadelGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'urn:zitadel:iam:org:project:roles', 'help' => 'Zitadel uses a special claim format for roles']),
+				$this->settingsOption('button', 'testOIDCZitadel', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'zitadel\')"']),
+			],
+		];
 	}
-	
+
+	public function systemMenuLists()
+	{
+		$pluginsMenu = [
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_plugins_enabled',
+				'anchor' => 'settings-plugins-enabled-anchor',
+				'name' => 'Active',
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_plugins_disabled',
+				'anchor' => 'settings-plugins-disabled-anchor',
+				'name' => 'Inactive',
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_plugins_settings',
+				'anchor' => 'settings-plugins-settings-anchor',
+				'name' => 'Settings',
+			],
+			[
+				'active' => false,
+				'api' => false,
+				'anchor' => 'settings-plugins-marketplace-anchor',
+				'name' => 'Marketplace',
+				'onclick' => 'loadPluginMarketplace();'
+			],
+		];
+		$userManagementMenu = [
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_user_manage_users',
+				'anchor' => 'settings-user-manage-users-anchor',
+				'name' => 'Manage Users'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_user_manage_groups',
+				'anchor' => 'settings-user-manage-groups-anchor',
+				'name' => 'Manage Groups'
+			],
+			[
+				'active' => false,
+				'api' => false,
+				'anchor' => 'settings-user-import-users-anchor',
+				'name' => 'Import Users'
+			],
+		];
+		$customizeMenu = [
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_customize_appearance',
+				'anchor' => 'settings-customize-appearance-anchor',
+				'name' => 'Appearance',
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_customize_settings',
+				'anchor' => 'settings-customize-settings-anchor',
+				'name' => 'Marketplace Settings',
+			],
+			[
+				'active' => false,
+				'api' => false,
+				'anchor' => 'settings-customize-marketplace-anchor',
+				'name' => 'Marketplace',
+				'onclick' => 'loadThemeMarketplace();'
+			],
+		];
+		$tabEditorMenu = [
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_tab_editor_tabs',
+				'anchor' => 'settings-tab-editor-tabs-anchor',
+				'name' => 'Tabs'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_tab_editor_categories',
+				'anchor' => 'settings-tab-editor-categories-anchor',
+				'name' => 'Categories'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_tab_editor_homepage',
+				'anchor' => 'settings-tab-editor-homepage-anchor',
+				'name' => 'Homepage Items'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_tab_editor_homepage_order',
+				'anchor' => 'settings-tab-editor-homepage-order-anchor',
+				'name' => 'Homepage Order'
+			],
+		];
+		$systemSettingsMenu = [
+			[
+				'active' => true,
+				'api' => false,
+				'anchor' => 'settings-settings-about-anchor',
+				'name' => 'About'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_settings_main',
+				'anchor' => 'settings-settings-main-anchor',
+				'name' => 'Main'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_settings_sso',
+				'anchor' => 'settings-settings-sso-anchor',
+				'name' => 'SSO'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_settings_logs',
+				'anchor' => 'settings-settings-logs-anchor',
+				'name' => 'Logs'
+			],
+			[
+				'active' => false,
+				'api' => false,
+				'anchor' => 'settings-settings-updates-anchor',
+				'name' => 'Updates'
+			],
+			[
+				'active' => false,
+				'api' => 'api/v2/page/settings_settings_backup',
+				'anchor' => 'settings-settings-backup-anchor',
+				'name' => 'Backup'
+			],
+			[
+				'active' => false,
+				'api' => false,
+				'anchor' => 'settings-settings-donate-anchor',
+				'name' => 'Donate'
+			],
+		];
+		$systemMenus['system_settings'] = $this->buildSettingsMenus($systemSettingsMenu, 'System Settings');
+		$systemMenus['tab_editor'] = $this->buildSettingsMenus($tabEditorMenu, 'Tab Editor');
+		$systemMenus['customize'] = $this->buildSettingsMenus($customizeMenu, 'Customize');
+		$systemMenus['user_management'] = $this->buildSettingsMenus($userManagementMenu, 'User Management');
+		$systemMenus['plugins'] = $this->buildSettingsMenus($pluginsMenu, 'Plugins');
+		return $systemMenus;
+	}
+
 	public function updateConfigMultiple($array)
 	{
-		return ($this->updateConfig($array)) ? true : false;
+		return (bool)$this->updateConfig($array);
 	}
-	
+
 	public function updateConfigItems($array)
 	{
 		if (!count($array)) {
 			$this->setAPIResponse('error', 'No data submitted', 409);
 			return false;
 		}
-		$newItem = array();
+		$newItems = [];
+		$updatedItems = [];
 		foreach ($array as $k => $v) {
 			$v = $v ?? '';
 			switch ($v) {
@@ -2518,14 +2900,29 @@ class Organizr
 					}
 				}
 			}
+			switch ($k) {
+				case 'logLocation':
+				case 'dbLocation':
+					if (!empty($v)) {
+						$v = $this->cleanDirectory($v);
+					}
+					break;
+				default:
+					break;
+			}
 			if (strtolower($k) !== 'formkey') {
-				$newItem[$k] = $v;
+				if ($this->config[$k] !== $v) {
+					$updatedItems[$k] = $v;
+				}
+				$newItems[$k] = $v;
+				$this->config[$k] = $v;
 			}
 		}
 		$this->setAPIResponse('success', 'Config items updated', 200);
-		return ($this->updateConfig($newItem)) ? true : false;
+		$this->setLoggerChannel('Config')->notice('Config items updated', ['items' => array_keys($updatedItems)]);
+		return (bool)$this->updateConfig($newItems);
 	}
-	
+
 	public function updateConfigItem($array)
 	{
 		$array['value'] = $array['value'] ?? '';
@@ -2544,9 +2941,10 @@ class Organizr
 		$newItem = array(
 			$array['name'] => $array['value']
 		);
-		return ($this->updateConfig($newItem)) ? true : false;
+		$this->config[$array['name']] = $array['value'];
+		return (bool)$this->updateConfig($newItem);
 	}
-	
+
 	public function ignoreNewsId($id)
 	{
 		if (!$id) {
@@ -2560,14 +2958,14 @@ class Organizr
 		$this->updateConfig(['ignoredNewsIds' => $newsIds]);
 		$this->setAPIResponse('success', 'News id is now ignored', 200, null);
 	}
-	
+
 	public function getNewsIds()
 	{
 		$newsIds = $this->config['ignoredNewsIds'];
 		$this->setAPIResponse('success', null, 200, $newsIds);
 		return $newsIds;
 	}
-	
+
 	public function testWizardPath($array)
 	{
 		if ($this->hasDB()) {
@@ -2579,23 +2977,50 @@ class Organizr
 			if (is_writable($path)) {
 				$this->setAPIResponse('success', 'Path exists and is writable', 200);
 				return true;
+			} else {
+				$this->setAPIResponse('error', 'Path exists but is not writable', 403);
+				return false;
 			}
 		} else {
-			if (is_writable(dirname($path, 1))) {
-				if (mkdir($path, 0760, true)) {
-					$this->setAPIResponse('success', 'Path is writable - Creating now', 200);
-					return true;
-				}
+			if (mkdir($path, 0760, true)) {
+				$this->setAPIResponse('success', 'Path is writable - Creating now', 200);
+				return true;
+			} else {
+				$this->setAPIResponse('error', 'Failed making directory - Check permissions', 403);
+				return false;
 			}
 		}
-		$this->setAPIResponse('error', 'Path is not writable', 401);
-		return false;
 	}
-	
+
+	public function formatDatabaseDriver($driver)
+	{
+		$driver = strtolower($driver);
+		switch ($driver) {
+			case 'sqlite':
+			case 'sqlite3':
+				return 'sqlite3';
+			case 'mysql':
+			case 'mysqli':
+				return 'mysqli';
+			case 'postgre':
+			case 'postgres':
+			case 'postgresql':
+				return 'postgre';
+			default:
+				return $driver;
+		}
+	}
+
 	public function wizardConfig($array)
 	{
+		if($this->hasConfig() && $this->hasDB()) {
+			$this->setAPIResponse('error', 'Endpoint disabled as database already exists', 401);
+			return false;
+		}
+		$array['driver'] = $array['driver'] ?? 'sqlite3';
+		$driver = $this->formatDatabaseDriver($array['driver']);
 		$dbName = $array['dbName'] ?? null;
-		$path = $array['dbPath'] ?? null;
+		$path = $array['dbPath'] ?? $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . $this->random_ascii_string(10) . DIRECTORY_SEPARATOR;
 		$license = $array['license'] ?? null;
 		$hashKey = $array['hashKey'] ?? null;
 		$api = $array['api'] ?? null;
@@ -2603,9 +3028,12 @@ class Organizr
 		$username = $array['username'] ?? null;
 		$password = $array['password'] ?? null;
 		$email = $array['email'] ?? null;
-		$validation = array(
-			'dbName' => $dbName,
+		$dbHost = $array['dbHost'] ?? null;
+		$dbUsername = $array['dbUsername'] ?? null;
+		$dbPassword = $array['dbPassword'] ?? null;
+		$validation = [
 			'dbPath' => $path,
+			'dbName' => $dbName,
 			'license' => $license,
 			'hashKey' => $hashKey,
 			'api' => $api,
@@ -2613,47 +3041,71 @@ class Organizr
 			'username' => $username,
 			'password' => $password,
 			'email' => $email,
-		);
+			'driver' => $driver
+		];
+		$dbName = $this->dbExtension($dbName);
+		if ($driver == 'mysqli' || $driver == 'postgre') {
+			$dbName = $this->removeDbExtension($dbName);
+			$validation = array_merge($validation, [
+				'dbHost' => $dbHost,
+				'dbUsername' => $dbUsername,
+				'dbPassword' => $dbPassword,
+			]);
+		}
 		foreach ($validation as $k => $v) {
 			if ($v == null) {
 				$this->setAPIResponse('error', '[' . $k . '] cannot be empty', 422);
 				return false;
 			}
 		}
-		$path = $this->cleanDirectory($path);
-		if (file_exists($path)) {
-			if (!is_writable($path)) {
-				$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
-				return false;
-			}
-		} else {
-			if (is_writable(dirname($path, 1))) {
-				if (!mkdir($path, 0760, true)) {
+		if ($path) {
+			$path = $this->cleanDirectory($path);
+			if (file_exists($path)) {
+				if (!is_writable($path)) {
 					$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
 					return false;
 				}
 			} else {
-				$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
-				return false;
+				if (!mkdir($path, 0760, true)) {
+					$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
+					return false;
+				}
 			}
 		}
-		$dbName = $this->dbExtension($dbName);
 		$configVersion = $this->version;
 		$configArray = array(
-			'dbName' => $dbName,
 			'dbLocation' => $path,
+			'driver' => $driver,
+			'dbName' => $dbName,
 			'license' => $license,
 			'organizrHash' => $hashKey,
 			'organizrAPI' => $api,
 			'registrationPassword' => $registrationPassword,
 			'uuid' => $this->gen_uuid()
 		);
+		if ($driver == 'mysqli' || $driver == 'postgre') {
+			$configArray = array_merge($configArray, [
+				'dbHost' => $dbHost,
+				'dbUsername' => $dbUsername,
+				'dbPassword' => $this->encrypt($dbPassword, $hashKey),
+			]);
+		}
+		//Test Database Connection before saving config
+		$testDatabaseConnection = $this->testDatabaseConnection($array);
+		if (!$testDatabaseConnection) {
+			// setResponse already defined
+			return false;
+		}
 		// Create Config
 		if ($this->createConfig($configArray)) {
 			$this->config = $this->config();
 			$this->refreshCookieName();
 			$this->connectDB();
 			// Call DB Create
+			if (!$this->createNewDB($dbName, false)) {
+				$this->setAPIResponse('error', 'error creating database using driver: ' . $driver, 500);
+				return false;
+			}
 			if ($this->createDB($path)) {
 				// Add in first user
 				if ($this->createFirstAdmin($username, $password, $email)) {
@@ -2668,35 +3120,248 @@ class Organizr
 			} else {
 				$this->setAPIResponse('error', 'error creating database', 500);
 			}
-			
 		} else {
 			$this->setAPIResponse('error', 'error creating config', 500);
 		}
 		return false;
 	}
-	
-	public function createDB($path, $migration = false)
+
+	public function testDatabaseConnection($array)
 	{
-		
-		if (!file_exists($path)) {
-			mkdir($path, 0777, true);
+		$driver = $array['driver'] ?? 'sqlite3';
+		$driver = $this->formatDatabaseDriver($driver);
+
+		$dbName = $array['dbName'] ?? null;
+		$dbHost = $array['dbHost'] ?? null;
+		$dbUsername = $array['dbUsername'] ?? null;
+		$dbPassword = $array['dbPassword'] ?? null;
+		$path = $array['dbPath'] ?? $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . $this->random_ascii_string(10) . DIRECTORY_SEPARATOR;
+		switch ($driver) {
+			case 'mysqli':
+				if (!extension_loaded('mysqli')) {
+					$this->setResponse(500, 'PHP Extension `mysqli` is not loaded');
+					return false;
+				}
+				$config = [
+					'driver' => 'mysqli',
+					'host' => $dbHost,
+					'username' => $dbUsername,
+					'password' => $dbPassword,
+					'options' => [
+						MYSQLI_OPT_CONNECT_TIMEOUT => 60,
+					],
+					'flags' => MYSQLI_CLIENT_COMPRESS,
+				];
+				$validation = [
+					'dbHost' => $dbHost,
+					'dbUsername' => $dbUsername,
+					'dbPassword' => $dbPassword,
+				];
+				break;
+			case 'postgre':
+				// DISABLE FOR NOW
+				$this->setResponse(409, 'Database connection test not available for driver: ' . $driver);
+				return false;
+				$config = [
+					//host, hostaddr, port, dbname, user, password, connect_timeout, options, sslmode, service => see PostgreSQL API
+					'driver' => 'postgre',
+					'username' => $dbUsername,
+					'password' => $dbPassword,
+					'persistent' => true,
+				];
+				$host = $this->qualifyURL($dbHost, true);
+				if ($host['port']) {
+					$config = array_merge($config, ['port' => ltrim($host['port'], ':')]);
+				}
+				if (($host['host'])) {
+					$config = array_merge($config, ['host' => $host['host']]);
+				}
+				if (!$host['host'] && $host['path']) {
+					$config = array_merge($config, ['host' => $host['path']]);
+				}
+				$validation = [
+					'dbHost' => $dbHost,
+					'dbUsername' => $dbUsername,
+					'dbPassword' => $dbPassword,
+				];
+				break;
+			case 'sqlite3':
+				$path = $this->cleanDirectory($path);
+				if (file_exists($path)) {
+					if (!is_writable($path)) {
+						$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
+						return false;
+					}
+				} else {
+					if (is_writable(dirname($path, 1))) {
+						if (!mkdir($path, 0760, true)) {
+							$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
+							return false;
+						}
+					} else {
+						$this->setAPIResponse('error', '[' . $path . ']  is not writable', 422);
+						return false;
+					}
+				}
+				return true;
+			default:
+				$this->setResponse(409, 'Database connection test not available for driver: ' . $driver);
+				return false;
 		}
-		$response = [
+		foreach ($validation as $k => $v) {
+			if ($v == null) {
+				$this->setAPIResponse('error', '[' . $k . '] cannot be empty', 422);
+				return false;
+			}
+		}
+		try {
+			$connection = new Connection($config);
+			$testConnection = $connection->isConnected();
+			if ($testConnection) {
+				$this->setResponse(200, 'Database connection successful');
+				return true;
+			} else {
+				$this->setResponse(409, 'Database connection unsuccessful');
+				return false;
+			}
+		} catch (Dibi\Exception $e) {
+			$this->setResponse(500, $e->getMessage());
+			return false;
+		}
+	}
+
+	public function createNewDB($dbName, $migration = false)
+	{
+		if ($this->config['driver'] == 'mysqli') {
+			$config = [
+				'driver' => 'mysqli',
+				'host' => $this->config['dbHost'],
+				'username' => $this->config['dbUsername'],
+				'password' => $this->decrypt($this->config['dbPassword']),
+				'options' => [
+					MYSQLI_OPT_CONNECT_TIMEOUT => 60,
+				],
+				'flags' => MYSQLI_CLIENT_COMPRESS,
+			];
+			if ($migration) {
+				try {
+					$this->otherDb = new Connection($config);
+				} catch (Dibi\Exception $e) {
+					$this->otherDb = null;
+				}
+			} else {
+				try {
+					$this->db = new Connection($config);
+				} catch (Dibi\Exception $e) {
+					$this->db = null;
+				}
+			}
+			if ($dbName == 'tempMigration') {
+				$response = [
+					array(
+						'function' => 'query',
+						'query' => [
+							'DROP DATABASE IF EXISTS tempMigration'
+						]
+					),
+				];
+				$drop = $this->processQueries($response, $migration);
+			}
+			$response = [
+				array(
+					'function' => 'query',
+					'query' => ['CREATE DATABASE IF NOT EXISTS %n',
+						$dbName
+					]
+				)
+			];
+			$results = $this->processQueries($response, $migration);
+			if ($results) {
+				if ($migration) {
+					$this->connectOtherDB();
+				} else {
+					$this->connectDB();
+				}
+				return true;
+			} else {
+				return false;
+			}
+		} elseif ($this->config['driver'] == 'postgre') {
+			$config = [
+				'driver' => 'postgre',
+				'username' => $this->config['dbUsername'],
+				'password' => $this->decrypt($this->config['dbPassword']),
+				'persistent' => true,
+			];
+			$host = $this->qualifyURL($this->config['dbHost'], true);
+			if ($host['port']) {
+				$config = array_merge($config, ['port' => ltrim($host['port'], ':')]);
+			}
+			if ($host['host']) {
+				$config = array_merge($config, ['host' => $host['host']]);
+			}
+			if (!$host['host'] && $host['path']) {
+				$config = array_merge($config, ['host' => $host['path']]);
+			}
+			try {
+				$this->db = new Connection($config);
+			} catch (Dibi\Exception $e) {
+				$this->db = null;
+			}
+			$response = [
+				array(
+					'function' => 'query',
+					'query' => ['CREATE DATABASE %n',
+						$dbName
+					]
+				)
+			];
+			$results = $this->processQueries($response, $migration);
+			if ($results) {
+				$this->connectDB();
+				return true;
+			} else {
+				return false;
+			}
+		} else {
+			return true;
+		}
+	}
+
+	public function getDefaultTablesFormatted()
+	{
+		$list = [];
+		$tables = $this->defaultTables();
+		foreach ($tables as $table) {
+			$string = trim($table['query']);
+			preg_match('/CREATE TABLE `(.*?)`/', $string, $output_array);
+			if (count($output_array) > 1) {
+				$list[] = $output_array[1];
+			}
+		}
+		return $list;
+	}
+
+	public function defaultTables()
+	{
+		return [
 			array(
 				'function' => 'query',
-				'query' => 'CREATE TABLE `users` (
-				`id`	INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE,
-				`username`	TEXT UNIQUE,
-				`password`	TEXT,
-				`email`	TEXT,
-				`plex_token`	TEXT,
-				`group`	TEXT,
-				`group_id`	INTEGER,
-				`locked`	INTEGER,
-				`image`	TEXT,
-				`register_date`	DATE,
-				`auth_service`	TEXT DEFAULT \'internal\'
-				);'
+				'query' => '
+					CREATE TABLE `users` (
+						`id`	INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE,
+						`username`	TEXT UNIQUE,
+						`password`	TEXT,
+						`email`	TEXT,
+						`plex_token`	TEXT,
+						`group`	TEXT,
+						`group_id`	INTEGER,
+						`locked`	INTEGER,
+						`image`	TEXT,
+						`register_date`	DATETIME,
+						`auth_service`	TEXT DEFAULT \'internal\'
+					);
+				'
 			),
 			array(
 				'function' => 'query',
@@ -2705,7 +3370,7 @@ class Organizr
 					`username`	TEXT,
 					`gravatar`	TEXT,
 					`uid`	TEXT,
-					`date` DATE,
+					`date` DATETIME,
 					`ip` TEXT,
 					`message` TEXT
 				);'
@@ -2718,8 +3383,8 @@ class Organizr
 					`user_id`	INTEGER,
 					`browser`	TEXT,
 					`ip`	TEXT,
-					`created` DATE,
-					`expires` DATE
+					`created` DATETIME,
+					`expires` DATETIME
 				);'
 			),
 			array(
@@ -2755,6 +3420,8 @@ class Organizr
 					`default`	INTEGER,
 					`enabled`	INTEGER,
 					`group_id`	INTEGER,
+					`group_id_max` INTEGER DEFAULT \'0\',
+					`add_to_admin`	INTEGER DEFAULT \'0\',
 					`image`	TEXT,
 					`type`	INTEGER,
 					`splash`	INTEGER,
@@ -2778,23 +3445,57 @@ class Organizr
 				'query' => 'CREATE TABLE `invites` (
 					`id`	INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE,
 					`code`	TEXT UNIQUE,
-					`date`	TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+					`date`	DATETIME,
 					`email`	TEXT,
 					`username`	TEXT,
 					`dateused`	TIMESTAMP,
 					`usedby`	TEXT,
 					`ip`	TEXT,
 					`valid`	TEXT,
-					`type` TEXT
+					`type` TEXT,
+					`invitedby` TEXT
 				);'
 			),
+			array(
+				'function' => 'query',
+				'query' => 'CREATE TABLE `BOOKMARK-categories` (
+					`id`	INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE,
+					`order`	INTEGER,
+					`category`	TEXT UNIQUE,
+					`category_id`	INTEGER,
+					`default` INTEGER
+				);'
+			),
+			array(
+				'function' => 'query',
+				'query' => 'CREATE TABLE `BOOKMARK-tabs` (
+					`id`	INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE,
+					`order`	INTEGER,
+					`category_id`	INTEGER,
+					`name`	TEXT,
+					`url`	TEXT,
+					`enabled`	INTEGER,
+					`group_id`	INTEGER,
+					`image`	TEXT,
+					`background_color` TEXT,
+					`text_color` TEXT
+				);'
+			)
 		];
-		return $this->processQueries($response, $migration);
 	}
-	
+
+	public function createDB($path, $migration = false)
+	{
+		if (!file_exists($path)) {
+			mkdir($path, 0777, true);
+		}
+		$tables = $this->defaultTables();
+		return $this->processQueries($tables, $migration);
+	}
+
 	public function createFirstAdmin($username, $password, $email)
 	{
-		
+
 		$userInfo = [
 			'username' => $username,
 			'password' => password_hash($password, PASSWORD_BCRYPT),
@@ -2802,42 +3503,42 @@ class Organizr
 			'group' => 'Admin',
 			'group_id' => 0,
 			'image' => $this->gravatar($email),
-			'register_date' => $this->currentTime,
+			'register_date' => gmdate('Y-m-d H:i:s'),
 		];
 		$groupInfo0 = [
 			'group' => 'Admin',
 			'group_id' => 0,
-			'default' => false,
+			'default' => 0,
 			'image' => 'plugins/images/groups/admin.png',
 		];
 		$groupInfo1 = [
 			'group' => 'Co-Admin',
 			'group_id' => 1,
-			'default' => false,
+			'default' => 0,
 			'image' => 'plugins/images/groups/coadmin.png',
 		];
 		$groupInfo2 = [
 			'group' => 'Super User',
 			'group_id' => 2,
-			'default' => false,
+			'default' => 0,
 			'image' => 'plugins/images/groups/superuser.png',
 		];
 		$groupInfo3 = [
 			'group' => 'Power User',
 			'group_id' => 3,
-			'default' => false,
+			'default' => 0,
 			'image' => 'plugins/images/groups/poweruser.png',
 		];
 		$groupInfo4 = [
 			'group' => 'User',
 			'group_id' => 4,
-			'default' => true,
+			'default' => 1,
 			'image' => 'plugins/images/groups/user.png',
 		];
 		$groupInfoGuest = [
 			'group' => 'Guest',
 			'group_id' => 999,
-			'default' => false,
+			'default' => 0,
 			'image' => 'plugins/images/groups/guest.png',
 		];
 		$settingsInfo = [
@@ -2845,8 +3546,8 @@ class Organizr
 			'category_id' => 0,
 			'name' => 'Settings',
 			'url' => 'api/v2/page/settings',
-			'default' => false,
-			'enabled' => true,
+			'default' => 0,
+			'enabled' => 1,
 			'group_id' => 1,
 			'image' => 'fontawesome::cog',
 			'type' => 0
@@ -2856,8 +3557,8 @@ class Organizr
 			'category_id' => 0,
 			'name' => 'Homepage',
 			'url' => 'api/v2/page/homepage',
-			'default' => false,
-			'enabled' => false,
+			'default' => 0,
+			'enabled' => 0,
 			'group_id' => 4,
 			'image' => 'fontawesome::home',
 			'type' => 0
@@ -2867,7 +3568,7 @@ class Organizr
 			'category' => 'Unsorted',
 			'category_id' => 0,
 			'image' => 'fontawesome::question',
-			'default' => true
+			'default' => 1
 		];
 		$response = [
 			array(
@@ -2943,7 +3644,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getUserByUsernameAndEmail($username, $email)
 	{
 		$response = [
@@ -2958,58 +3659,138 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function createToken($username, $email, $days = 1)
 	{
+		$this->setLoggerChannel('Authentication', $username);
+		$this->logger->debug('Starting token creation function');
 		$days = ($days > 365) ? 365 : $days;
 		//Quick get user ID
 		$result = $this->getUserByUsernameAndEmail($username, $email);
-		// Create JWT
-		// Set key
-		// SHA256 Encryption
-		$signer = new Lcobucci\JWT\Signer\Hmac\Sha256();
-		// Start Builder
-		$jwttoken = (new Lcobucci\JWT\Builder())->issuedBy('Organizr')// Configures the issuer (iss claim)
-		->permittedFor('Organizr')// Configures the audience (aud claim)
-		->identifiedBy('4f1g23a12aa', true)// Configures the id (jti claim), replicating as a header item
-		->issuedAt(time())// Configures the time that the token was issue (iat claim)
-		->expiresAt(time() + (86400 * $days))// Configures the expiration time of the token (exp claim)
-		//->withClaim('username', $result['username'])// Configures a new claim, called "username"
-		->withClaim('group', $result['group'])// Configures a new claim, called "group"
-		//->withClaim('groupID', $result['group_id'])// Configures a new claim, called "groupID"
-		//->withClaim('email', $result['email'])// Configures a new claim, called "email"
-		//->withClaim('image', $result['image'])// Configures a new claim, called "image"
-		->withClaim('userID', $result['id'])// Configures a new claim, called "image"
-		->sign($signer, $this->config['organizrHash'])// creates a signature using "testing" as key
-		->getToken(); // Retrieves the generated token
-		$jwttoken->getHeaders(); // Retrieves the token headers
-		$jwttoken->getClaims(); // Retrieves the token claims
-		$this->coookie('set', $this->cookieName, $jwttoken, $days);
+		$config = $this->configToken();
+		assert($config instanceof Lcobucci\JWT\Configuration);
+		$now = new DateTimeImmutable();
+		$token = $config->builder()
+			// Configures the issuer (iss claim)
+			->issuedBy('Organizr')
+			// Configures the audience (aud claim)
+			->permittedFor('Organizr')
+			// Configures the id (jti claim)
+			->identifiedBy('4f1g23a12aa')
+			// Configures the time that the token was issue (iat claim)
+			->issuedAt($now)
+			// Configures the time that the token can be used (nbf claim)
+			->canOnlyBeUsedAfter($now)
+			// Configures the expiration time of the token (exp claim)
+			->expiresAt($now->modify('+' . $days . ' days'))
+			// Configures a new claim, called "uid"
+			->withClaim('name', $result['username'])// Configures a new claim, called "name"
+			->withClaim('group', $result['group'])// Configures a new claim, called "group"
+			->withClaim('groupID', $result['group_id'])// Configures a new claim, called "groupID"
+			->withClaim('email', $result['email'])// Configures a new claim, called "email"
+			->withClaim('image', $result['image'])// Configures a new claim, called "image"
+			->withClaim('userID', $result['id'])// Configures a new claim, called "image"
+			// Configures a new header, called "foo"
+			//->withHeader('foo', 'bar')
+			// Builds a new token
+			->getToken($config->signer(), $config->signingKey());
+		//$token->headers(); // Retrieves the token headers
+		//$token->claims(); // Retrieves the token claims
+		$this->coookie('set', $this->cookieName, $token->toString(), $days);
 		// Add token to DB
 		$addToken = [
-			'token' => (string)$jwttoken,
+			'token' => $token->toString(),
 			'user_id' => $result['id'],
-			'created' => $this->currentTime,
-			'browser' => isset($_SERVER ['HTTP_USER_AGENT']) ? $_SERVER ['HTTP_USER_AGENT'] : null,
+			'created' => gmdate('Y-m-d H:i:s'),
+			'browser' => $_SERVER ['HTTP_USER_AGENT'] ?? null,
 			'ip' => $this->userIP(),
-			'expires' => gmdate("Y-m-d\TH:i:s\Z", time() + (86400 * $days))
+			'expires' => gmdate('Y-m-d H:i:s', time() + (86400 * $days))
 		];
 		$response = [
-			array(
+			[
 				'function' => 'query',
-				'query' => array(
+				'query' => [
 					'INSERT INTO [tokens]',
 					$addToken
-				)
-			),
+				],
+				'key' => 'insert'
+			],
+			[
+				'function' => 'fetchAll',
+				'query' => [
+					'SELECT * FROM `tokens` WHERE user_id = ? ORDER BY `id` DESC LIMIT 100',
+					[$result['id']]
+				],
+				'key' => 'tokens'
+			],
 		];
-		$token = $this->processQueries($response);
-		return $jwttoken;
-		
+		$query = $this->processQueries($response);
+		if ($token) {
+			$this->logger->debug('Token has been created');
+			$browserCount = array_column($query['tokens'], 'browser');
+			$browserCount = array_count_values($browserCount);
+			if (isset($browserCount[$_SERVER ['HTTP_USER_AGENT']])) {
+				if ($browserCount[$_SERVER ['HTTP_USER_AGENT']] <= 1) {
+					if ($this->config['PHPMAILER-enabled']) {
+						$PhpMailer = new PhpMailer();
+						$emailTemplate = array(
+							'type' => 'device',
+							'body' => '
+								<h2>Hey there {user}!</h2>
+								We noticed a login attempt to your account and want to make sure it\'s you.<br />
+								If this was you, please ignore this email.<br /><br />
+								If this wasn\'t you, please change your password and revoke all tokens.<br /><br />
+								<b>Details:</b><br/ >
+								IP: ' . $this->userIP() . '<br />
+								Browser: ' . $_SERVER ['HTTP_USER_AGENT'] . '<br />
+								',
+							'subject' => 'We noticed a login attempt to your account on a new device.',
+							'user' => $result['username'],
+							'password' => null,
+							'inviteCode' => null,
+						);
+
+						$emailTemplate = $PhpMailer->_phpMailerPluginEmailTemplate($emailTemplate);
+						$sendEmail = array(
+							'to' => $result['email'],
+							'subject' => $emailTemplate['subject'],
+							'body' => $PhpMailer->_phpMailerPluginBuildEmail($emailTemplate),
+						);
+						$response = $PhpMailer->_phpMailerPluginSendEmail($sendEmail);
+						if ($response == true) {
+							$this->logger->debug('Sent new device email');
+						} else {
+							$this->logger->debug('Could not send new device email');
+						}
+					} else {
+						$this->logger->debug('Email not setup - cannot send new device email');
+					}
+				}
+			} else {
+				$this->logger->debug('Could not find token in database');
+			}
+		} else {
+			$this->logger->warning('Token creation error');
+		}
+		$this->logger->debug('Token creation function has finished');
+		return $token->toString();
 	}
-	
+
 	public function login($array)
 	{
+		// Bypass Check
+		$bypassLogin = $this->config['bypassLoginForLocal'] && $this->config['localLoginUserId'] && $this->isLocal() == true;
+		if(gettype($array) == 'array'){
+			if(key_exists('bypass', $array)){
+				$bypassLogin = false;
+			}
+			if(key_exists('username', $array)){
+				$bypassLogin = false;
+			}
+			if(key_exists('oAuth', $array)){
+				$bypassLogin = false;
+			}
+		}
 		// Grab username, Password & other optional items from api call
 		$username = $array['username'] ?? null;
 		$password = $array['password'] ?? null;
@@ -3021,33 +3802,45 @@ class Organizr
 		$output = $array['output'] ?? null;
 		$username = (strpos($this->config['authBackend'], 'emby') !== false) ? $username : strtolower($username);
 		$days = (isset($remember)) ? $this->config['rememberMeDays'] : 1;
+		// Set logger channel
+		$this->setLoggerChannel('Authentication', $username);
+		$this->logger->debug('Starting login function');
 		// Set  other variables
 		$function = 'plugin_auth_' . $this->config['authBackend'];
 		$authSuccess = false;
 		$authProxy = false;
+		$addEmailToAuthProxy = true;
+		$bypassTFA = false;
 		// Check Login attempts and kill if over limit
 		if ($loginAttempts > $this->config['loginAttempts'] || isset($_COOKIE['lockout'])) {
 			$this->coookieSeconds('set', 'lockout', $this->config['loginLockout'], $this->config['loginLockout']);
+			$this->logger->warning('User is locked out');
 			$this->setAPIResponse('error', 'User is locked out', 403);
 			return false;
 		}
 		// Check if Auth Proxy is enabled
-		if ($this->config['authProxyEnabled'] && $this->config['authProxyHeaderName'] !== '' && $this->config['authProxyWhitelist'] !== '') {
-			if (isset($this->getallheaders()[$this->config['authProxyHeaderName']])) {
-				$usernameHeader = isset($this->getallheaders()[$this->config['authProxyHeaderName']]) ? $this->getallheaders()[$this->config['authProxyHeaderName']] : $username;
-				$this->writeLog('success', 'Auth Proxy Function - Starting Verification for IP: ' . $this->userIP() . ' for request on: ' . $_SERVER['REMOTE_ADDR'] . ' against IP/Subnet: ' . $this->config['authProxyWhitelist'], $usernameHeader);
+		if ($this->config['authProxyEnabled'] && ($this->config['authProxyHeaderName'] !== '' || $this->config['authProxyHeaderNameEmail'] !== '') && $this->config['authProxyWhitelist'] !== '') {
+			if (isset($this->getallheadersi()[strtolower($this->config['authProxyHeaderName'])]) || isset($this->getallheadersi()[strtolower($this->config['authProxyHeaderNameEmail'])])) {
+				$usernameHeader = $this->getallheadersi()[strtolower($this->config['authProxyHeaderName'])] ?? null;
+				$emailHeader = $this->getallheadersi()[strtolower($this->config['authProxyHeaderNameEmail'])] ?? null;
+				$headerForLogin = $usernameHeader ?: ($emailHeader ?: null);
+				$this->setLoggerChannel('Authentication', $headerForLogin);
+				$this->logger->debug('Starting Auth Proxy verification');
 				$whitelistRange = $this->analyzeIP($this->config['authProxyWhitelist']);
 				$authProxy = $this->authProxyRangeCheck($whitelistRange['from'], $whitelistRange['to']);
-				$username = ($authProxy) ? $usernameHeader : $username;
+				$username = ($authProxy) ? $headerForLogin : $username;
+				$password = ($password == null) ? $this->random_ascii_string(10) : $password;
+				$addEmailToAuthProxy = ($authProxy && $emailHeader) ? ['email' => $emailHeader] : true;
 				if ($authProxy) {
-					$this->writeLog('success', 'Auth Proxy Function - IP: ' . $this->userIP() . ' has been verified', $usernameHeader);
+					$this->logger->info('User has been verified using Auth Proxy');
+					$bypassTFA = true;
 				} else {
-					$this->writeLog('error', 'Auth Proxy Function - IP: ' . $this->userIP() . ' has failed verification', $usernameHeader);
+					$this->logger->warning('User has failed verification using Auth Proxy');
 				}
 			}
 		}
 		// Check if Login method was an oAuth login
-		if (!$oAuth) {
+		if (!$oAuth && !$bypassLogin) {
 			$result = $this->getUserByUsernameAndEmail($username, $username);
 			$result['password'] = $result['password'] ?? '';
 			// Switch AuthType - internal - external - both
@@ -3067,28 +3860,39 @@ class Organizr
 					if (!$authSuccess) {
 						// perform the internal authentication step
 						if (password_verify($password, $result['password'])) {
+							$this->logger->debug('User password has been verified');
 							$authSuccess = true;
 						}
 					}
 			}
-			$authSuccess = ($authProxy) ? true : $authSuccess;
+			$authSuccess = ($authProxy) ? $addEmailToAuthProxy : $authSuccess;
+		} elseif ($bypassLogin){
+			$id = $this->config['localLoginUserId'];
+			$result = $this->getUserById($id);
+			$authSuccess = true;
 		} else {
 			// Has oAuth Token!
 			switch ($oAuthType) {
 				case 'plex':
 					if ($this->config['plexoAuth']) {
+						$this->logger->debug('Starting Plex oAuth verification');
 						$tokenInfo = $this->checkPlexToken($oAuth);
 						if ($tokenInfo) {
-							$authSuccess = array(
+							$authSuccess = [
 								'username' => $tokenInfo['user']['username'],
 								'email' => $tokenInfo['user']['email'],
 								'image' => $tokenInfo['user']['thumb'],
-								'token' => $tokenInfo['user']['authToken']
-							);
+								'token' => $tokenInfo['user']['authToken'],
+								'oauth' => 'plex'
+							];
+							$this->logger->debug('User\'s Plex Token has been verified');
 							$this->coookie('set', 'oAuth', 'true', $this->config['rememberMeDays']);
 							$authSuccess = ((!empty($this->config['plexAdmin']) && strtolower($this->config['plexAdmin']) == strtolower($tokenInfo['user']['username'])) || (!empty($this->config['plexAdmin']) && strtolower($this->config['plexAdmin']) == strtolower($tokenInfo['user']['email'])) || $this->checkPlexUser($tokenInfo['user']['username'])) ? $authSuccess : false;
+						} else {
+							$this->logger->warning('User\'s Plex Token has failed verification');
 						}
 					} else {
+						$this->logger->debug('Plex oAuth is not setup');
 						$this->setAPIResponse('error', 'Plex oAuth is not setup', 422);
 						return false;
 					}
@@ -3112,14 +3916,16 @@ class Organizr
 			}
 			if ($userExists) {
 				//does org password need to be updated
-				if (!$passwordMatches) {
+				if (!$passwordMatches && $password) {
 					$this->updateUserPassword($password, $result['id']);
-					$this->writeLog('success', 'Login Function - User Password updated from backend', $username);
+					$this->setLoggerChannel('Authentication', $username);
+					$this->logger->info('User Password updated from backend');
 				}
 				if ($token !== '') {
 					if ($token !== $result['plex_token']) {
 						$this->updateUserPlexToken($token, $result['id']);
-						$this->writeLog('success', 'Login Function - User Plex Token updated from backend', $username);
+						$this->setLoggerChannel('Authentication', $username);
+						$this->logger->info('User Plex Token updated from backend');
 					}
 				}
 				// 2FA might go here
@@ -3127,20 +3933,37 @@ class Organizr
 					$tfaProceed = true;
 					// Add check for local or not
 					if ($this->config['ignoreTFALocal'] !== false) {
-						$tfaProceed = ($this->isLocal()) ? false : true;
+						$tfaProceed = !$this->isLocal();
+					}
+					// Is Plex Oauth?
+					if ($this->config['ignoreTFAIfPlexOAuth'] !== false) {
+						if (isset($authSuccess['oauth'])) {
+							if ($authSuccess['oauth'] == 'plex') {
+								$tfaProceed = false;
+							}
+						}
+					}
+					if ($bypassTFA) {
+						$tfaProceed = false;
+						$this->setLoggerChannel('Authentication', $username);
+						$this->logger->info('Bypassing 2FA');
 					}
 					if ($tfaProceed) {
+						$this->setLoggerChannel('Authentication', $username);
+						$this->logger->debug('Starting 2FA verification');
 						$TFA = explode('::', $result['auth_service']);
 						// Is code with login info?
 						if ($tfaCode == '') {
+							$this->logger->debug('Sending 2FA response to login UI');
 							$this->setAPIResponse('warning', '2FA Code Needed', 422);
 							return false;
 						} else {
 							if (!$this->verify2FA($TFA[1], $tfaCode, $TFA[0])) {
-								$this->writeLoginLog($username, 'error');
-								$this->writeLog('error', 'Login Function - Wrong 2FA', $username);
+								$this->logger->warning('Incorrect 2FA');
 								$this->setAPIResponse('error', 'Wrong 2FA', 422);
 								return false;
+							} else {
+								$this->logger->info('2FA verification passed');
 							}
 						}
 					}
@@ -3149,9 +3972,9 @@ class Organizr
 				// authentication passed - 1) mark active and update token
 				$createToken = $this->createToken($result['username'], $result['email'], $days);
 				if ($createToken) {
-					$this->writeLoginLog($username, 'success');
-					$this->writeLog('success', 'Login Function - A User has logged in', $username);
-					$this->ssoCheck($result, $password, $token); //need to work on this
+					$this->logger->info('User has logged in');
+					$ssoUserObject = ($token !== '') ? $authSuccess : $result;
+					$this->ssoCheck($ssoUserObject, $password, $token); //need to work on this
 					return ($output) ? array('name' => $this->cookieName, 'token' => (string)$createToken) : true;
 				} else {
 					$this->setAPIResponse('error', 'Token creation error', 500);
@@ -3159,25 +3982,32 @@ class Organizr
 				}
 			} else {
 				// Create User
+				$this->setLoggerChannel('Authentication', (is_array($authSuccess) && isset($authSuccess['username']) ? $authSuccess['username'] : $username));
+				$this->logger->debug('Starting Registration function');
 				return $this->authRegister((is_array($authSuccess) && isset($authSuccess['username']) ? $authSuccess['username'] : $username), $password, (is_array($authSuccess) && isset($authSuccess['email']) ? $authSuccess['email'] : ''), $token);
 			}
 		} else {
 			// authentication failed
-			$this->writeLoginLog($username, 'error');
-			$this->writeLog('error', 'Login Function - Wrong Password', $username);
+			$this->setLoggerChannel('Authentication', $username);
+			$this->logger->warning('Wrong Password');
 			if ($loginAttempts >= $this->config['loginAttempts']) {
+				$this->logger->warning('User exceeded maximum login attempts');
 				$this->coookieSeconds('set', 'lockout', $this->config['loginLockout'], $this->config['loginLockout']);
 				$this->setAPIResponse('error', 'User is locked out', 403);
 				return false;
 			} else {
+				$this->logger->debug('User has not exceeded maximum login attempts');
 				$this->setAPIResponse('error', 'User credentials incorrect', 401);
 				return false;
 			}
 		}
 	}
-	
+
 	public function logout()
 	{
+		$this->setLoggerChannel('Authentication');
+		$this->logger->debug('Starting log out process');
+		$this->logger->info('User has logged out');
 		$this->coookie('delete', $this->cookieName);
 		$this->coookie('delete', 'mpt');
 		$this->coookie('delete', 'Auth');
@@ -3187,10 +4017,13 @@ class Organizr
 		$this->clearTautulliTokens();
 		$this->clearJellyfinTokens();
 		$this->revokeTokenCurrentUser($this->user['token']);
+		$this->clearKomgaToken();
+		$this->refreshDeviceUUID();
+		$this->logger->debug('Log out process has finished');
 		$this->user = null;
 		return true;
 	}
-	
+
 	public function recover($array)
 	{
 		$email = $array['email'] ?? null;
@@ -3198,12 +4031,16 @@ class Organizr
 			$this->setAPIResponse('error', 'Email was not supplied', 422);
 			return false;
 		}
+		if (!$this->config['PHPMAILER-enabled']) {
+			$this->setAPIResponse('error', 'Email functionality is not enabled', 422);
+			return false;
+		}
 		$newPassword = $this->randString(10);
 		$isUser = $this->getUserByEmail($email);
 		if ($isUser) {
 			$this->updateUserPassword($newPassword, $isUser['id']);
-			$this->setAPIResponse('success', 'User password has been reset', 200);
-			$this->writeLog('success', 'User Management Function - User: ' . $isUser['username'] . '\'s password was reset', $isUser['username']);
+			$this->setLoggerChannel('User Management');
+			$this->logger->info('User Management Function - User: ' . $isUser['username'] . '\'s password was reset');
 			if ($this->config['PHPMAILER-enabled']) {
 				$PhpMailer = new PhpMailer();
 				$emailTemplate = array(
@@ -3222,15 +4059,13 @@ class Organizr
 					'body' => $PhpMailer->_phpMailerPluginBuildEmail($emailTemplate),
 				);
 				$PhpMailer->_phpMailerPluginSendEmail($sendEmail);
-				$this->setAPIResponse('success', 'User password has been reset and email has been sent', 200);
 			}
-			return true;
-		} else {
-			$this->setAPIResponse('error', 'User not found', 404);
-			return false;
 		}
+		// Always return the same message to prevent account enumeration
+		$this->setAPIResponse('success', 'If the email exists in our system, a password reset has been sent to the user', 200);
+		return true;
 	}
-	
+
 	public function register($array)
 	{
 		$email = $array['email'] ?? null;
@@ -3253,27 +4088,29 @@ class Organizr
 			$this->setAPIResponse('error', 'Registration Password was not supplied', 422);
 			return false;
 		}
+		$this->setLoggerChannel('User Registration');
 		if ($registrationPassword == $this->decrypt($this->config['registrationPassword'])) {
-			$this->writeLog('success', 'Registration Function - Registration Password Verified', $username);
+			$this->logger->debug('Registration Password Verified');
 			if ($this->createUser($username, $password, $email)) {
-				$this->writeLog('success', 'Registration Function - A User has registered', $username);
+				$this->logger->info('A User has registered');
 				if ($this->createToken($username, $email, $this->config['rememberMeDays'])) {
-					$this->writeLoginLog($username, 'success');
-					$this->writeLog('success', 'Login Function - A User has logged in', $username);
+					$this->setLoggerChannel('Authentication', $username);
+					$this->logger->info('User has logged in');
 					return true;
 				}
 			} else {
 				return false;
 			}
 		} else {
-			$this->writeLog('warning', 'Registration Function - Wrong Password', $username);
+			$this->logger->warning('Wrong Password');
 			$this->setAPIResponse('error', 'Registration Password was incorrect', 401);
 			return false;
 		}
 	}
-	
+
 	public function authRegister($username, $password, $email, $token = null)
 	{
+		$this->setLoggerChannel('Authentication', $username);
 		if ($this->config['authBackend'] !== '') {
 			$this->ombiImport($this->config['authBackend']);
 		}
@@ -3282,7 +4119,7 @@ class Organizr
 			$password = $this->random_ascii_string(10);
 		}
 		if ($this->createUser($username, $password, $email)) {
-			$this->writeLog('success', 'Registration Function - A User has registered', $username);
+			$this->logger->info('A User has registered');
 			if ($this->config['PHPMAILER-enabled'] && $email !== '') {
 				$PhpMailer = new PhpMailer();
 				$emailTemplate = array(
@@ -3302,19 +4139,18 @@ class Organizr
 				);
 				$PhpMailer->_phpMailerPluginSendEmail($sendEmail);
 			}
-			if ($this->createToken($username, $email, $this->gravatar($email), $this->config['rememberMeDays'])) {
-				$this->writeLoginLog($username, 'success');
-				$this->writeLog('success', 'Login Function - A User has logged in', $username);
+			if ($this->createToken($username, $email, $this->config['rememberMeDays'])) {
+				$this->logger->info('User has logged in');
 				return true;
 			} else {
 				return false;
 			}
 		} else {
-			$this->writeLog('error', 'Registration Function - An error occurred', $username);
+			$this->logger->warning('Registration error occurred');
 			return false;
 		}
 	}
-	
+
 	public function revokeTokenCurrentUser($token = null)
 	{
 		if ($token) {
@@ -3340,7 +4176,7 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function revokeToken($token = null)
 	{
 		if (!$token) {
@@ -3359,7 +4195,7 @@ class Organizr
 		$this->setAPIResponse('success', 'Token revoked', 204);
 		return $this->processQueries($response);
 	}
-	
+
 	public function revokeTokenByIdCurrentUser($id = null)
 	{
 		if (!$id) {
@@ -3379,7 +4215,27 @@ class Organizr
 		$this->setAPIResponse('success', 'Token revoked', 204);
 		return $this->processQueries($response);
 	}
-	
+
+	public function revokeTokensByUserId($userId = null)
+	{
+		if (!$userId) {
+			$this->setAPIResponse('error', 'User Id was not supplied', 422);
+			return false;
+		}
+		$response = [
+			array(
+				'function' => 'query',
+				'query' => array(
+					'DELETE FROM tokens WHERE user_id = ?',
+					$userId,
+				)
+			),
+		];
+		$this->setAPIResponse('success', 'User Tokens revoked', 204);
+		$this->setLoggerChannel('User Management')->info('Revoked all tokens for deleted user', ['id' => $userId]);
+		return $this->processQueries($response);
+	}
+
 	public function updateUserPassword($password, $id)
 	{
 		$response = [
@@ -3395,7 +4251,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function updateUserPlexToken($token, $id)
 	{
 		$response = [
@@ -3411,7 +4267,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getUserTabsAndCategories($type = null)
 	{
 		if (!$this->hasDB()) {
@@ -3422,10 +4278,18 @@ class Organizr
 			array(
 				'function' => 'fetchAll',
 				'query' => array(
-					'SELECT * FROM tabs WHERE `group_id` >= ? AND `enabled` = 1 ORDER BY `order` ' . $sort,
-					$this->user['groupID']
+					'SELECT * FROM tabs WHERE `group_id` >= ? AND `group_id_max` <= ? AND `enabled` = 1 ORDER BY `order` ' . $sort,
+					$this->user['groupID'],
+					$this->user['groupID'],
 				),
 				'key' => 'tabs'
+			),
+			array(
+				'function' => 'fetchAll',
+				'query' => array(
+					'SELECT * FROM tabs WHERE `add_to_admin` = 1 AND `enabled` = 1 ORDER BY `order` ' . $sort
+				),
+				'key' => 'tabs-admin'
 			),
 			array(
 				'function' => 'fetchAll',
@@ -3436,16 +4300,44 @@ class Organizr
 			),
 		];
 		$queries = $this->processQueries($response);
-		$all['tabs'] = $queries['tabs'];
-		foreach ($queries['tabs'] as $k => $v) {
+		$this->applyTabVariables($queries['tabs']);
+		if ($this->qualifyRequest(1)) {
+			$this->applyTabVariables($queries['tabs-admin']);
+			$all['tabs'] = array_merge($queries['tabs'], $queries['tabs-admin']);
+			$newArray = [];
+			$ids = [];
+			foreach ($all['tabs'] as $key => $line) {
+				if (!in_array($line['id'], $ids)) {
+					$ids[] = $line['id'];
+					$newArray[$key] = $line;
+				}
+			}
+			$all['tabs'] = $newArray;
+			if (count($all['tabs']) > 0) {
+				usort($all['tabs'], function ($a, $b) {
+					if ($this->config['unsortedTabs'] == 'top') {
+						return $b['order'] <=> $a['order'];
+					} else {
+						return $a['order'] <=> $b['order'];
+					}
+				});
+			}
+			$newArray = NULL;
+			$ids = NULL;
+		} else {
+			$all['tabs'] = $queries['tabs'];
+		}
+		foreach ($all['tabs'] as $k => $v) {
+			$v['url_local'] = $v['type'] !== 0 ? $this->checkTabURL($v['url_local']) : $v['url_local'];
+			$v['url'] = $v['type'] !== 0 ? $this->checkTabURL($v['url']) : $v['url'];
 			$v['access_url'] = (!empty($v['url_local']) && ($v['url_local'] !== null) && ($v['url_local'] !== 'null') && $this->isLocal() && $v['type'] !== 0) ? $v['url_local'] : $v['url'];
 		}
 		$count = array_map(function ($element) {
 			return $element['category_id'];
-		}, $queries['tabs']);
+		}, $all['tabs']);
 		$count = (array_count_values($count));
 		foreach ($queries['categories'] as $k => $v) {
-			$v['count'] = isset($count[$v['category_id']]) ? $count[$v['category_id']] : 0;
+			$v['count'] = $count[$v['category_id']] ?? 0;
 		}
 		$all['categories'] = $queries['categories'];
 		switch ($type) {
@@ -3457,15 +4349,26 @@ class Organizr
 				return $all;
 		}
 	}
-	
+
+	public function checkTabURL($url = null)
+	{
+		return $url !== '' && $url !== null & $url !== 'null' ? $this->qualifyURL($url, false, true) : '';
+	}
+
 	public function refreshList()
 	{
 		$searchTerm = "Refresh";
-		return array_filter($this->config, function ($k) use ($searchTerm) {
+		$list = array_filter($this->config, function ($k) use ($searchTerm) {
 			return stripos($k, $searchTerm) !== false;
 		}, ARRAY_FILTER_USE_KEY);
+		foreach ($list as $item => $value) {
+			if (!is_numeric($value)) {
+				unset($list[$item]);
+			}
+		}
+		return $list;
 	}
-	
+
 	public function homepageOrderList()
 	{
 		$searchTerm = "homepageOrder";
@@ -3475,7 +4378,7 @@ class Organizr
 		asort($order);
 		return $order;
 	}
-	
+
 	public function tautulliList()
 	{
 		$searchTerm = "tautulli_token";
@@ -3483,7 +4386,7 @@ class Organizr
 			return stripos($k, $searchTerm) !== false;
 		}, ARRAY_FILTER_USE_KEY);
 	}
-	
+
 	public function checkPlexAdminFilled()
 	{
 		if ($this->config['plexAdmin'] == '') {
@@ -3496,73 +4399,115 @@ class Organizr
 			}
 		}
 	}
-	
+
 	public function organizrSpecialSettings()
 	{
-		return array(
-			'homepage' => array(
+		// js activeInfo
+		return [
+			'homepage' => [
 				'refresh' => $this->refreshList(),
 				'order' => $this->homepageOrderList(),
-				'search' => array(
+				'search' => [
 					'enabled' => $this->qualifyRequest($this->config['mediaSearchAuth']) && $this->config['mediaSearch'] == true && $this->config['plexToken'],
 					'type' => $this->config['mediaSearchType'],
-				),
-				'ombi' => array(
+				],
+				'requests' => [
+					'service' => $this->config['defaultRequestService'],
+				],
+				'ombi' => [
 					'enabled' => $this->qualifyRequest($this->config['homepageOmbiAuth']) && $this->qualifyRequest($this->config['homepageOmbiRequestAuth']) && $this->config['homepageOmbiEnabled'] == true && $this->config['ssoOmbi'] && isset($_COOKIE['Auth']),
 					'authView' => $this->qualifyRequest($this->config['homepageOmbiAuth']),
 					'authRequest' => $this->qualifyRequest($this->config['homepageOmbiRequestAuth']),
-					'sso' => ($this->config['ssoOmbi']) ? true : false,
+					'sso' => (bool)$this->config['ssoOmbi'],
 					'cookie' => isset($_COOKIE['Auth']),
-					'alias' => ($this->config['ombiAlias']) ? true : false,
-					'ombiDefaultFilterAvailable' => $this->config['ombiDefaultFilterAvailable'] ? true : false,
-					'ombiDefaultFilterUnavailable' => $this->config['ombiDefaultFilterUnavailable'] ? true : false,
-					'ombiDefaultFilterApproved' => $this->config['ombiDefaultFilterApproved'] ? true : false,
-					'ombiDefaultFilterUnapproved' => $this->config['ombiDefaultFilterUnapproved'] ? true : false,
-					'ombiDefaultFilterDenied' => $this->config['ombiDefaultFilterDenied'] ? true : false
-				),
-				'jackett' => array(
+					'alias' => (bool)$this->config['ombiAlias'],
+					'ombiDefaultFilterAvailable' => (bool)$this->config['ombiDefaultFilterAvailable'],
+					'ombiDefaultFilterUnavailable' => (bool)$this->config['ombiDefaultFilterUnavailable'],
+					'ombiDefaultFilterApproved' => (bool)$this->config['ombiDefaultFilterApproved'],
+					'ombiDefaultFilterUnapproved' => (bool)$this->config['ombiDefaultFilterUnapproved'],
+					'ombiDefaultFilterDenied' => (bool)$this->config['ombiDefaultFilterDenied']
+				],
+				'overseerr' => [
+					'enabled' => $this->qualifyRequest($this->config['homepageOverseerrAuth']) && $this->qualifyRequest($this->config['homepageOverseerrRequestAuth']) && $this->config['homepageOverseerrEnabled'] == true && $this->config['ssoOverseerr'] && isset($_COOKIE['connect_sid']),
+					'authView' => $this->qualifyRequest($this->config['homepageOverseerrAuth']),
+					'authRequest' => $this->qualifyRequest($this->config['homepageOverseerrRequestAuth']),
+					'sso' => (bool)$this->config['ssoOverseerr'],
+					'cookie' => isset($_COOKIE['connect_sid']),
+					'userSelectTv' => (bool)$this->config['homepageOverseerrRequestAuth'] == 'user',
+					'overseerrDefaultFilterAvailable' => (bool)$this->config['overseerrDefaultFilterAvailable'],
+					'overseerrDefaultFilterUnavailable' => (bool)$this->config['overseerrDefaultFilterUnavailable'],
+					'overseerrDefaultFilterApproved' => (bool)$this->config['overseerrDefaultFilterApproved'],
+					'overseerrDefaultFilterUnapproved' => (bool)$this->config['overseerrDefaultFilterUnapproved'],
+					'overseerrDefaultFilterDenied' => (bool)$this->config['overseerrDefaultFilterDenied']
+				],
+				'jackett' => [
 					'homepageJackettBackholeDownload' => $this->config['homepageJackettBackholeDownload'] ? true : false
-				),
-				'options' => array(
+				],
+				'prowlarr' => [
+					'homepageProwlarrBackholeDownload' => $this->config['homepageProwlarrBackholeDownload'] ? true : false
+				],
+				'options' => [
 					'alternateHomepageHeaders' => $this->config['alternateHomepageHeaders'],
 					'healthChecksTags' => $this->config['healthChecksTags'],
-					'titles' => array(
+					'titles' => [
 						'tautulli' => $this->config['tautulliHeader']
-					)
-				),
-				'media' => array(
+					]
+				],
+				'media' => [
 					'jellyfin' => $this->config['homepageJellyfinInstead']
-				)
-			),
-			'sso' => array(
-				'misc' => array(
+				]
+			],
+			'sso' => [
+				'misc' => [
 					'oAuthLogin' => isset($_COOKIE['oAuth']),
 					'rememberMe' => $this->config['rememberMe'],
 					'rememberMeDays' => $this->config['rememberMeDays']
-				),
-				'plex' => array(
-					'enabled' => ($this->config['ssoPlex']) ? true : false,
+				],
+				'plex' => [
+					'enabled' => (bool)$this->config['ssoPlex'],
 					'cookie' => isset($_COOKIE['mpt']),
 					'machineID' => strlen($this->config['plexID']) == 40,
 					'token' => $this->config['plexToken'] !== '',
 					'plexAdmin' => $this->checkPlexAdminFilled(),
-					'strict' => ($this->config['plexStrictFriends']) ? true : false,
-					'oAuthEnabled' => ($this->config['plexoAuth']) ? true : false,
+					'strict' => (bool)$this->config['plexStrictFriends'],
+					'oAuthEnabled' => (bool)$this->config['plexoAuth'],
 					'backend' => $this->config['authBackend'] == 'plex',
-				),
-				'ombi' => array(
-					'enabled' => ($this->config['ssoOmbi']) ? true : false,
+				],
+				'tautulli' => [
+					'enabled' => (bool)$this->config['ssoTautulli'],
+					'cookie' => !empty($this->tautulliList()),
+					'url' => ($this->config['tautulliURL'] !== '') ? $this->config['tautulliURL'] : false,
+				],
+				'overseerr' => [
+					'enabled' => (bool)$this->config['ssoOverseerr'],
+					'cookie' => isset($_COOKIE['connect.sid']),
+					'url' => ($this->config['overseerrURL'] !== '') ? $this->config['overseerrURL'] : false,
+					'api' => $this->config['overseerrToken'] !== '',
+				],
+				'petio' => [
+					'enabled' => (bool)$this->config['ssoPetio'],
+					'cookie' => isset($_COOKIE['petio_jwt']),
+					'url' => ($this->config['petioURL'] !== '') ? $this->config['petioURL'] : false,
+					'api' => $this->config['petioToken'] !== '',
+				],
+				'ombi' => [
+					'enabled' => (bool)$this->config['ssoOmbi'],
 					'cookie' => isset($_COOKIE['Auth']),
 					'url' => ($this->config['ombiURL'] !== '') ? $this->config['ombiURL'] : false,
 					'api' => $this->config['ombiToken'] !== '',
-				),
-				'tautulli' => array(
-					'enabled' => ($this->config['ssoTautulli']) ? true : false,
-					'cookie' => !empty($this->tautulliList()),
-					'url' => ($this->config['tautulliURL'] !== '') ? $this->config['tautulliURL'] : false,
-				),
-			),
-			'ping' => array(
+				],
+				'jellyfin' => [
+					'enabled' => (bool)$this->config['ssoJellyfin'],
+					'url' => ($this->config['jellyfinURL'] !== '') ? $this->config['jellyfinURL'] : false,
+					'ssoUrl' => ($this->config['jellyfinSSOURL'] !== '') ? $this->config['jellyfinSSOURL'] : false,
+				],
+				'komga' => [
+					'enabled' => (bool)$this->config['ssoKomga'],
+					'cookie' => isset($_COOKIE['komga_token']),
+					'url' => ($this->config['komgaURL'] !== '') ? $this->config['komgaURL'] : false,
+				]
+			],
+			'ping' => [
 				'onlineSound' => $this->config['pingOnlineSound'],
 				'offlineSound' => $this->config['pingOfflineSound'],
 				'statusSounds' => $this->config['statusSounds'],
@@ -3572,34 +4517,35 @@ class Organizr
 				'ms' => $this->config['pingMs'],
 				'adminRefresh' => $this->config['adminPingRefresh'],
 				'everyoneRefresh' => $this->config['otherPingRefresh'],
-			),
-			'notifications' => array(
+			],
+			'notifications' => [
 				'backbone' => $this->config['notificationBackbone'],
 				'position' => $this->config['notificationPosition']
-			),
-			'lockout' => array(
+			],
+			'lockout' => [
 				'enabled' => $this->config['lockoutSystem'],
 				'timer' => $this->config['lockoutTimeout'],
 				'minGroup' => $this->config['lockoutMinAuth'],
 				'maxGroup' => $this->config['lockoutMaxAuth']
-			),
-			'user' => array(
+			],
+			'user' => [
 				'agent' => isset($_SERVER ['HTTP_USER_AGENT']) ? $_SERVER ['HTTP_USER_AGENT'] : null,
 				'oAuthLogin' => isset($_COOKIE['oAuth']),
 				'local' => $this->isLocal(),
-				'ip' => $this->userIP()
-			),
-			'login' => array(
+				'ip' => $this->userIP(),
+				'bypass' => $this->config['bypassLoginForLocal'] && $this->config['localLoginUserId'] && $this->isLocal() == true
+			],
+			'login' => [
 				'rememberMe' => $this->config['rememberMe'],
 				'rememberMeDays' => $this->config['rememberMeDays'],
 				'wanDomain' => $this->config['wanDomain'],
 				'localAddress' => $this->config['localAddress'],
 				'enableLocalAddressForward' => $this->config['enableLocalAddressForward'],
-			),
-			'misc' => array(
+			],
+			'misc' => [
 				'installedPlugins' => $this->qualifyRequest(1) ? $this->config['installedPlugins'] : '',
 				'installedThemes' => $this->qualifyRequest(1) ? $this->config['installedThemes'] : '',
-				'return' => isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : false,
+				'return' => $_SERVER['HTTP_REFERER'] ?? false,
 				'authDebug' => $this->config['authDebug'],
 				'minimalLoginScreen' => $this->config['minimalLoginScreen'],
 				'unsortedTabs' => $this->config['unsortedTabs'],
@@ -3613,84 +4559,27 @@ class Organizr
 				'debugArea' => $this->qualifyRequest($this->config['debugAreaAuth']),
 				'debugErrors' => $this->config['debugErrors'],
 				'sandbox' => $this->config['sandbox'],
-				'expandCategoriesByDefault' => $this->config['expandCategoriesByDefault']
-			),
-			'menuLink' => array(
+				'iframeAllow' => $this->config['iframeAllow'],
+				'expandCategoriesByDefault' => $this->config['expandCategoriesByDefault'],
+				'autoCollapseCategories' => $this->config['autoCollapseCategories'],
+				'autoExpandNavBar' => $this->config['autoExpandNavBar'],
+				'sideMenuCollapsed' => $this->config['allowCollapsableSideMenu'] && $this->config['sideMenuCollapsed'],
+				'collapseSideMenuOnClick' => $this->config['allowCollapsableSideMenu'] && $this->config['collapseSideMenuOnClick'],
+				'authProxyOverrideLogout' => $this->config['authProxyOverrideLogout'],
+				'authProxyLogoutURL' => $this->config['authProxyLogoutURL'],
+				'disableHomepageModals' => $this->config['disableHomepageModals'],
+				'checkForUpdate' => $this->config['checkForUpdate']
+			],
+			'menuLink' => [
 				'githubMenuLink' => $this->config['githubMenuLink'],
 				'organizrSupportMenuLink' => $this->config['organizrSupportMenuLink'],
 				'organizrDocsMenuLink' => $this->config['organizrDocsMenuLink'],
 				'organizrSignoutMenuLink' => $this->config['organizrSignoutMenuLink'],
 				'organizrFeatureRequestLink' => $this->config['organizrFeatureRequestLink']
-			)
-		);
+			]
+		];
 	}
-	
-	public function getLog($log, $reverse = true)
-	{
-		switch ($log) {
-			case 'login':
-			case 'loginLog':
-			case 'loginlog':
-				$file = $this->organizrLoginLog;
-				$parent = 'auth';
-				break;
-			case 'org':
-			case 'organizr':
-			case 'organizrLog':
-			case 'orglog':
-				$file = $this->organizrLog;
-				$parent = 'log_items';
-				break;
-			default:
-				$this->setAPIResponse('error', 'Log not defined', 404);
-				return null;
-		}
-		if (!file_exists($file)) {
-			$this->setAPIResponse('error', 'Log does not exist', 404);
-			return null;
-		}
-		$getLog = str_replace("\r\ndate", "date", file_get_contents($file));
-		$gotLog = json_decode($getLog, true);
-		return ($reverse) ? array_reverse($gotLog[$parent]) : $gotLog[$parent];
-	}
-	
-	public function purgeLog($log)
-	{
-		
-		switch ($log) {
-			case 'login':
-			case 'loginLog':
-			case 'loginlog':
-				$file = $this->organizrLoginLog;
-				break;
-			case 'org':
-			case 'organizr':
-			case 'organizrLog':
-			case 'orgLog':
-			case 'orglog':
-				$file = $this->organizrLog;
-				break;
-			default:
-				$this->setAPIResponse('error', 'Log not defined', 404);
-				return null;
-		}
-		if (file_exists($file)) {
-			if (unlink($file)) {
-				$this->writeLog('success', 'Log Management Function - Log: ' . $log . ' has been purged/deleted', 'SYSTEM');
-				$this->setAPIResponse(null, 'Log purged');
-				return true;
-			} else {
-				$this->writeLog('error', 'Log Management Function - Log: ' . $log . ' - Error Occurred', 'SYSTEM');
-				$this->setAPIResponse('error', 'Log could not be purged', 500);
-				return false;
-			}
-		} else {
-			$this->setAPIResponse('error', 'Log does not exist', 404);
-			return false;
-		}
-		
-	}
-	
+
 	public function checkLog($path)
 	{
 		if (file_exists($path)) {
@@ -3703,59 +4592,15 @@ class Organizr
 			return false;
 		}
 	}
-	
-	public function writeLoginLog($username, $authType)
-	{
-		$username = htmlspecialchars($username, ENT_QUOTES);
-		if ($this->checkLog($this->organizrLoginLog)) {
-			$getLog = str_replace("\r\ndate", "date", file_get_contents($this->organizrLoginLog));
-			$gotLog = json_decode($getLog, true);
-		}
-		$logEntryFirst = array('logType' => 'login_log', 'auth' => array(array('date' => date("Y-m-d H:i:s"), 'utc_date' => $this->currentTime, 'username' => $username, 'ip' => $this->userIP(), 'auth_type' => $authType)));
-		$logEntry = array('date' => date("Y-m-d H:i:s"), 'utc_date' => $this->currentTime, 'username' => $username, 'ip' => $this->userIP(), 'auth_type' => $authType);
-		if (isset($gotLog)) {
-			array_push($gotLog["auth"], $logEntry);
-			$writeFailLog = str_replace("date", "\r\ndate", json_encode($gotLog));
-		} else {
-			$writeFailLog = str_replace("date", "\r\ndate", json_encode($logEntryFirst));
-		}
-		file_put_contents($this->organizrLoginLog, $writeFailLog);
-	}
-	
-	public function writeLog($type = 'error', $message = null, $username = null)
-	{
-		$this->timeExecution = $this->timeExecution($this->timeExecution);
-		$message = $message . ' [Execution Time: ' . $this->formatSeconds($this->timeExecution) . ']';
-		$username = ($username) ? htmlspecialchars($username, ENT_QUOTES) : $this->user['username'];
-		if ($this->checkLog($this->organizrLog)) {
-			$getLog = str_replace("\r\ndate", "date", file_get_contents($this->organizrLog));
-			$gotLog = json_decode($getLog, true);
-		}
-		$logEntryFirst = array('logType' => 'organizr_log', 'log_items' => array(array('date' => date("Y-m-d H:i:s"), 'utc_date' => $this->currentTime, 'type' => $type, 'username' => $username, 'ip' => $this->userIP(), 'message' => $message)));
-		$logEntry = array('date' => date("Y-m-d H:i:s"), 'utc_date' => $this->currentTime, 'type' => $type, 'username' => $username, 'ip' => $this->userIP(), 'message' => $message);
-		if (isset($gotLog)) {
-			array_push($gotLog["log_items"], $logEntry);
-			$writeFailLog = str_replace("date", "\r\ndate", json_encode($gotLog));
-		} else {
-			$writeFailLog = str_replace("date", "\r\ndate", json_encode($logEntryFirst));
-		}
-		file_put_contents($this->organizrLog, $writeFailLog);
-	}
-	
+
 	public function isApprovedRequest($method, $data)
 	{
-		$requesterToken = isset($this->getallheaders()['Token']) ? $this->getallheaders()['Token'] : (isset($_GET['apikey']) ? $_GET['apikey'] : false);
+		$requesterToken = $this->getallheadersi()['token'] ?? ($_GET['apikey'] ?? false);
 		$apiKey = ($this->config['organizrAPI']) ?? null;
 		if (isset($data['formKey'])) {
 			$formKey = $data['formKey'];
-		} elseif (isset($this->getallheaders()['Formkey'])) {
-			$formKey = $this->getallheaders()['Formkey'];
-		} elseif (isset($this->getallheaders()['formkey'])) {
-			$formKey = $this->getallheaders()['formkey'];
-		} elseif (isset($this->getallheaders()['formKey'])) {
-			$formKey = $this->getallheaders()['formKey'];
-		} elseif (isset($this->getallheaders()['FormKey'])) {
-			$formKey = $this->getallheaders()['FormKey'];
+		} elseif (isset($this->getallheadersi()['formkey'])) {
+			$formKey = $this->getallheadersi()['formkey'];
 		} else {
 			$formKey = false;
 		}
@@ -3768,7 +4613,8 @@ class Organizr
 			if ($this->checkFormKey($formKey)) {
 				return true;
 			} else {
-				$this->writeLog('error', 'API ERROR: Unable to authenticate Form Key: ' . $formKey, $this->user['username']);
+				$this->setLoggerChannel('Authentication');
+				$this->logger->warning('Unable to authenticate Form Key: ' . $formKey);
 				return false;
 			}
 		} else {
@@ -3776,12 +4622,12 @@ class Organizr
 		}
 		return false;
 	}
-	
+
 	public function checkFormKey($formKey = '')
 	{
 		return password_verify(substr($this->config['organizrHash'], 2, 10), $formKey);
 	}
-	
+
 	public function buildHomepage()
 	{
 		$homepageOrder = $this->homepageOrderList();
@@ -3790,6 +4636,9 @@ class Organizr
 			//new way
 			if (method_exists($this, $key)) {
 				$homepageBuilt .= $this->$key();
+			} elseif (strpos($key, 'homepageOrdercustomhtml') !== false) {
+				$iteration = substr($key, -2);
+				$homepageBuilt .= $this->homepageOrdercustomhtml($iteration);
 			} else {
 				$homepageBuilt .= '<div id="' . $key . '"></div>';
 			}
@@ -3798,25 +4647,26 @@ class Organizr
 		}
 		return $homepageBuilt;
 	}
-	
+
 	public function buildHomepageSettings()
 	{
 		$homepageOrder = $this->homepageOrderList();
-		$homepageList = '<h4>Drag Homepage Items to Order Them</h4><div id="homepage-items-sort" class="external-events">';
+		$homepageList = '<div class="col-lg-12"><h4 lang="en">Drag Homepage Items to Order Them</h4></div><div id="homepage-items-sort" class="external-events">';
 		$inputList = '<form id="homepage-values" class="row">';
 		foreach ($homepageOrder as $key => $val) {
 			switch ($key) {
-				case 'homepageOrdercustomhtml':
+				case 'homepageOrdercustomhtml01':
+				case 'homepageOrdercustomhtml02':
+				case 'homepageOrdercustomhtml03':
+				case 'homepageOrdercustomhtml04':
+				case 'homepageOrdercustomhtml05':
+				case 'homepageOrdercustomhtml06':
+				case 'homepageOrdercustomhtml07':
+				case 'homepageOrdercustomhtml08':
+					$iteration = substr($key, -2);
 					$class = 'bg-info';
-					$image = 'plugins/images/tabs/custom1.png';
-					if (!$this->config['homepageCustomHTMLoneEnabled']) {
-						$class .= ' faded';
-					}
-					break;
-				case 'homepageOrdercustomhtmlTwo':
-					$class = 'bg-info';
-					$image = 'plugins/images/tabs/custom2.png';
-					if (!$this->config['homepageCustomHTMLtwoEnabled']) {
+					$image = 'plugins/images/tabs/HTML5.png';
+					if (!$this->config['homepageCustomHTML' . $iteration . 'Enabled']) {
 						$class .= ' faded';
 					}
 					break;
@@ -3862,6 +4712,13 @@ class Organizr
 						$class .= ' faded';
 					}
 					break;
+				case 'homepageOrderuTorrent':
+					$class = 'bg-qbit';
+					$image = 'plugins/images/tabs/utorrent.png';
+					if (!$this->config['homepageuTorrentEnabled']) {
+						$class .= ' faded';
+					}
+					break;
 				case 'homepageOrderrTorrent':
 					$class = 'bg-qbit';
 					$image = 'plugins/images/tabs/rTorrent.png';
@@ -3878,14 +4735,28 @@ class Organizr
 						$class .= ' faded';
 					}
 					break;
-				case 'homepageOrderembynowplaying':
-				case 'homepageOrderembyrecent':
-					$class = 'bg-emby';
-					$image = 'plugins/images/tabs/emby.png';
-					if (!$this->config['homepageEmbyEnabled']) {
-						$class .= ' faded';
-					}
-					break;
+			case 'homepageOrderembynowplaying':
+			case 'homepageOrderembyrecent':
+				$class = 'bg-emby';
+				$image = 'plugins/images/tabs/emby.png';
+				if (!$this->config['homepageEmbyEnabled']) {
+					$class .= ' faded';
+				}
+				break;
+			case 'homepageOrderEmbyLiveTVTracker':
+				$class = 'bg-emby';
+				$image = 'plugins/images/homepage/embyLiveTVTracker.png';
+				if (!$this->config['homepageEmbyLiveTVTrackerEnabled']) {
+					$class .= ' faded';
+				}
+				break;
+			case 'homepageOrderJellyStat':
+				$class = 'bg-info';
+				$image = 'plugins/images/homepage/jellystat.png';
+				if (!$this->config['homepageJellyStatEnabled']) {
+					$class .= ' faded';
+				}
+				break;
 				case 'homepageOrderjellyfinnowplaying':
 				case 'homepageOrderjellyfinrecent':
 					$class = 'bg-jellyfin';
@@ -3901,6 +4772,20 @@ class Organizr
 						$class .= ' faded';
 					}
 					break;
+				case 'homepageOrderoverseerr':
+					$class = 'bg-inverse';
+					$image = 'plugins/images/tabs/overseerr.png';
+					if (!$this->config['homepageOverseerrEnabled']) {
+						$class .= ' faded';
+					}
+					break;
+				case 'homepageOrderDonate':
+					$class = 'bg-primary';
+					$image = 'plugins/images/tabs/donate.png';
+					if (!$this->config['homepageDonateEnabled']) {
+						$class .= ' faded';
+					}
+					break;
 				case 'homepageOrdercalendar':
 					$class = 'bg-primary';
 					$image = 'plugins/images/tabs/calendar.png';
@@ -3911,7 +4796,7 @@ class Organizr
 				case 'homepageOrderdownloader':
 					$class = 'bg-inverse';
 					$image = 'plugins/images/tabs/downloader.png';
-					if (!$this->config['jdownloaderCombine'] && !$this->config['sabnzbdCombine'] && !$this->config['nzbgetCombine'] && !$this->config['rTorrentCombine'] && !$this->config['delugeCombine'] && !$this->config['transmissionCombine'] && !$this->config['qBittorrentCombine']) {
+					if (!$this->config['jdownloaderCombine'] && !$this->config['sabnzbdCombine'] && !$this->config['nzbgetCombine'] && !$this->config['rTorrentCombine'] && !$this->config['delugeCombine'] && !$this->config['transmissionCombine'] && !$this->config['qBittorrentCombine'] && !$this->config['uTorrentCombine']) {
 						$class .= ' faded';
 					}
 					break;
@@ -3943,10 +4828,31 @@ class Organizr
 						$class .= ' faded';
 					}
 					break;
+				case 'homepageOrderAdGuard':
+					$class = 'bg-info';
+					$image = 'plugins/images/tabs/AdGuardHomepageItem';
+					if (!$this->config['homepageAdGuardEnabled']) {
+						$class .= ' faded';
+					}
+					break;
 				case 'homepageOrderMonitorr':
 					$class = 'bg-info';
 					$image = 'plugins/images/tabs/monitorr.png';
 					if (!$this->config['homepageMonitorrEnabled']) {
+						$class .= ' faded';
+					}
+					break;
+				case 'homepageOrderUptimeKuma':
+					$class = 'bg-info';
+					$image = 'plugins/images/tabs/kuma.png';
+					if (!$this->config['homepageUptimeKumaEnabled']) {
+						$class .= ' faded';
+					}
+					break;
+				case 'homepageOrderPromPage':
+					$class = 'bg-info';
+					$image = 'plugins/images/tabs/prompage.png';
+					if (!$this->config['homepagePromPageEnabled']) {
 						$class .= ' faded';
 					}
 					break;
@@ -3999,6 +4905,20 @@ class Organizr
 						$class .= ' faded';
 					}
 					break;
+				case 'homepageOrderProwlarr':
+					$class = 'bg-inverse';
+					$image = 'plugins/images/tabs/prowlarr.png';
+					if (!$this->config['homepageProwlarrEnabled']) {
+						$class .= ' faded';
+					}
+					break;
+				case 'homepageOrderBookmarks':
+					$class = 'bg-bookmarks';
+					$image = 'plugins/images/bookmark.png';
+					if (!$this->config['homepageBookmarksEnabled']) {
+						$class .= ' faded';
+					}
+					break;
 				default:
 					$class = 'blue-bg';
 					$image = '';
@@ -4019,12 +4939,17 @@ class Organizr
 		$inputList .= '</form>';
 		return $homepageList . $inputList;
 	}
-	
+
 	public function setGroupOptionsVariable()
 	{
 		$this->groupOptions = $this->groupSelect();
 	}
-	
+
+	public function setUserOptionsVariable()
+	{
+		$this->userOptions = $this->userSelect();
+	}
+
 	public function getSettingsHomepageItem($item)
 	{
 		$items = $this->getSettingsHomepage();
@@ -4032,19 +4957,43 @@ class Organizr
 			if (strtolower($v['name']) === strtolower($item)) {
 				$functionName = $v['settingsArray'];
 				return $this->$functionName();
-				
 			}
 		}
 		$this->setAPIResponse('error', 'Homepage item was not found', 404);
 		return null;
 	}
-	
+
+	public function getSettingsHomepageItemDebug($service)
+	{
+		$service = $this->getSettingsHomepageItem($service);
+		if ($service) {
+			$debug = [];
+			foreach ($service['settings'] as $category => $items) {
+				if ($category !== 'About' && $category !== 'Test Connection') {
+					foreach ($items as $item) {
+						if ($item['type'] !== 'html' && $item['type'] !== 'blank' && $item['type'] !== 'button') {
+							if ((stripos($item['name'], 'token') !== false) || (stripos($item['name'], 'key') !== false) || (stripos($item['name'], 'password'))) {
+								if ($item['value'] !== '') {
+									$item['value'] = '***redacted***';
+								}
+							}
+							$debug[$category][$item['name']] = $item['value'];
+						}
+					}
+				}
+			}
+			return $debug;
+		}
+		$this->setAPIResponse('error', 'Homepage item was not found', 404);
+		return null;
+	}
+
 	public function getSettingsHomepage()
 	{
 		$this->setGroupOptionsVariable();
 		return $this->getHomepageSettingsCombined();
 	}
-	
+
 	public function isTabNameTaken($name, $id = null)
 	{
 		if ($id) {
@@ -4071,7 +5020,7 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function isCategoryNameTaken($name, $id = null)
 	{
 		if ($id) {
@@ -4098,7 +5047,7 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function isGroupNameTaken($name, $id = null)
 	{
 		if ($id) {
@@ -4125,36 +5074,44 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function getTableColumns($table)
 	{
+		if ($this->config['driver'] == 'sqlite3') {
+			$query = 'PRAGMA table_info(?)';
+		} else {
+			$query = 'DESCRIBE %n';
+		}
 		$response = [
 			array(
 				'function' => 'fetchAll',
-				'query' => array(
-					'PRAGMA table_info(?)',
-					$table
-				)
+				'query' => [
+					$query, $table
+				]
 			),
 		];
 		return $this->processQueries($response);
-		
 	}
-	
+
 	public function getTableColumnsFormatted($table)
 	{
+		if ($this->config['driver'] == 'sqlite3') {
+			$name = 'name';
+		} else {
+			$name = 'Field';
+		}
 		$columns = $this->getTableColumns($table);
 		if ($columns) {
 			$columnsFormatted = [];
 			foreach ($columns as $k => $v) {
-				$columnsFormatted[$v['name']] = $v;
+				$columnsFormatted[$v[$name]] = $v;
 			}
 			return $columnsFormatted;
 		} else {
 			return false;
 		}
 	}
-	
+
 	public function getTabById($id)
 	{
 		$response = [
@@ -4168,7 +5125,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getTabGroupByTabName($tab)
 	{
 		$response = [
@@ -4183,7 +5140,7 @@ class Organizr
 		$query = $this->processQueries($response);
 		return $query ? $query['group_id'] : 0;
 	}
-	
+
 	public function getCategoryById($id)
 	{
 		$response = [
@@ -4197,7 +5154,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getGroupUserCountById($id)
 	{
 		$response = [
@@ -4211,7 +5168,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getGroupById($id)
 	{
 		$response = [
@@ -4225,7 +5182,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getGroupByGroupId($id)
 	{
 		$response = [
@@ -4239,7 +5196,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getDefaultGroup()
 	{
 		$response = [
@@ -4252,7 +5209,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getDefaultGroupId()
 	{
 		$response = [
@@ -4265,7 +5222,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getDefaultCategory()
 	{
 		$response = [
@@ -4278,7 +5235,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getDefaultCategoryId()
 	{
 		$response = [
@@ -4291,7 +5248,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getNextTabOrder()
 	{
 		$response = [
@@ -4304,7 +5261,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getNextCategoryOrder()
 	{
 		$response = [
@@ -4317,7 +5274,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function getNextGroupOrder()
 	{
 		$response = [
@@ -4343,7 +5300,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function clearTabDefault()
 	{
 		$response = [
@@ -4356,7 +5313,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function clearCategoryDefault()
 	{
 		$response = [
@@ -4369,7 +5326,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function clearGroupDefault()
 	{
 		$response = [
@@ -4382,7 +5339,7 @@ class Organizr
 		];
 		return $this->processQueries($response);
 	}
-	
+
 	public function checkKeys($tabInfo, $newData)
 	{
 		foreach ($newData as $k => $v) {
@@ -4392,7 +5349,7 @@ class Organizr
 		}
 		return $newData;
 	}
-	
+
 	public function getTabByIdCheckUser($id)
 	{
 		$tabInfo = $this->getTabById($id);
@@ -4405,7 +5362,7 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function deleteTab($id)
 	{
 		$response = [
@@ -4419,7 +5376,8 @@ class Organizr
 		];
 		$tabInfo = $this->getTabById($id);
 		if ($tabInfo) {
-			$this->writeLog('success', 'Tab Delete Function -  Deleted Tab [' . $tabInfo['name'] . ']', $this->user['username']);
+			$this->setLoggerChannel('Tab Management');
+			$this->logger->debug('Deleted Tab [' . $tabInfo['name'] . ']');
 			$this->setAPIResponse('success', 'Tab deleted', 204);
 			return $this->processQueries($response);
 		} else {
@@ -4427,7 +5385,7 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function addTab($array)
 	{
 		if (!$array) {
@@ -4442,8 +5400,12 @@ class Organizr
 		$array['type'] = ($array['type']) ?? 1;
 		$array['order'] = ($array['order']) ?? $this->getNextTabOrder() + 1;
 		if (array_key_exists('name', $array)) {
+			$array['name'] = $this->sanitizeUserString($array['name']);
 			if ($this->isTabNameTaken($array['name'])) {
 				$this->setAPIResponse('error', 'Tab name: ' . $array['name'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['name'], 50, true)) {
 				return false;
 			}
 		} else {
@@ -4457,6 +5419,8 @@ class Organizr
 		if (!array_key_exists('image', $array)) {
 			$this->setAPIResponse('error', 'Tab image was not supplied', 422);
 			return false;
+		} else {
+			$array['image'] = $this->sanitizeUserString($array['image']);
 		}
 		$response = [
 			array(
@@ -4468,10 +5432,11 @@ class Organizr
 			),
 		];
 		$this->setAPIResponse(null, 'Tab added');
-		$this->writeLog('success', 'Tab Editor Function -  Added Tab for [' . $array['name'] . ']', $this->user['username']);
+		$this->setLoggerChannel('Tab Management');
+		$this->logger->debug('Added Tab for [' . $array['name'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function updateTab($id, $array)
 	{
 		if (!$id || $id == '') {
@@ -4490,14 +5455,35 @@ class Organizr
 			return false;
 		}
 		if (array_key_exists('name', $array)) {
+			$array['name'] = $this->sanitizeUserString($array['name']);
 			if ($this->isTabNameTaken($array['name'], $id)) {
 				$this->setAPIResponse('error', 'Tab name: ' . $array['name'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['name'], 50, true)) {
 				return false;
 			}
 		}
 		if (array_key_exists('default', $array)) {
 			if ($array['default']) {
 				$this->clearTabDefault();
+			}
+		}
+		if (array_key_exists('image', $array)) {
+			$array['image'] = $this->sanitizeUserString($array['image']);
+		}
+		if (array_key_exists('group_id', $array)) {
+			$groupCheck = (array_key_exists('group_id_max', $array)) ? $array['group_id_max'] : $tabInfo['group_id_max'];
+			if ($array['group_id'] < $groupCheck) {
+				$this->setAPIResponse('error', 'Tab name: ' . $tabInfo['name'] . ' cannot have a lower Group Id Max than Group Id Min', 409);
+				return false;
+			}
+		}
+		if (array_key_exists('group_id_max', $array)) {
+			$groupCheck = (array_key_exists('group_id', $array)) ? $array['group_id'] : $tabInfo['group_id'];
+			if ($array['group_id_max'] > $groupCheck) {
+				$this->setAPIResponse('error', 'Tab name: ' . $tabInfo['name'] . ' cannot have a higher Group Id Min than Group Id Max', 409);
+				return false;
 			}
 		}
 		$response = [
@@ -4512,10 +5498,11 @@ class Organizr
 			),
 		];
 		$this->setAPIResponse(null, 'Tab info updated');
-		$this->writeLog('success', 'Tab Editor Function -  Edited Tab Info for [' . $tabInfo['name'] . ']', $this->user['username']);
+		$this->setLoggerChannel('Tab Management');
+		$this->logger->debug('Edited Tab Info for [' . $tabInfo['name'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function updateTabOrder($array)
 	{
 		if (count($array) >= 1) {
@@ -4548,7 +5535,7 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function addCategory($array)
 	{
 		if (!$array) {
@@ -4560,8 +5547,12 @@ class Organizr
 		$array['order'] = ($array['order']) ?? $this->getNextCategoryOrder() + 1;
 		$array['category_id'] = ($array['category_id']) ?? $this->getNextCategoryId() + 1;
 		if (array_key_exists('category', $array)) {
+			$array['category'] = $this->sanitizeUserString($array['category']);
 			if ($this->isCategoryNameTaken($array['category'])) {
 				$this->setAPIResponse('error', 'Category name: ' . $array['category'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['category'], 50, true)) {
 				return false;
 			}
 		} else {
@@ -4570,6 +5561,9 @@ class Organizr
 		}
 		if (!array_key_exists('image', $array)) {
 			$this->setAPIResponse('error', 'Category image was not supplied', 422);
+			return false;
+		} else {
+			$array['image'] = $this->sanitizeUserString($array['image']);
 		}
 		$response = [
 			array(
@@ -4581,10 +5575,11 @@ class Organizr
 			),
 		];
 		$this->setAPIResponse(null, 'Category added');
-		$this->writeLog('success', 'Category Editor Function -  Added Category for [' . $array['category'] . ']', $this->user['username']);
+		$this->setLoggerChannel('Category Management');
+		$this->logger->debug('Added Category for [' . $array['category'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function updateCategory($id, $array)
 	{
 		if (!$id || $id == '') {
@@ -4603,10 +5598,17 @@ class Organizr
 			return false;
 		}
 		if (array_key_exists('category', $array)) {
+			$array['category'] = $this->sanitizeUserString($array['category']);
 			if ($this->isCategoryNameTaken($array['category'], $id)) {
 				$this->setAPIResponse('error', 'Category name: ' . $array['category'] . ' is already taken', 409);
 				return false;
 			}
+			if (!$this->qualifyLength($array['category'], 50, true)) {
+				return false;
+			}
+		}
+		if (array_key_exists('image', $array)) {
+			$array['image'] = $this->sanitizeUserString($array['image']);
 		}
 		if (array_key_exists('default', $array)) {
 			if ($array['default']) {
@@ -4625,10 +5627,11 @@ class Organizr
 			),
 		];
 		$this->setAPIResponse(null, 'Category info updated');
-		$this->writeLog('success', 'Category Editor Function -  Edited Category Info for [' . $categoryInfo['category'] . ']', $this->user['username']);
+		$this->setLoggerChannel('Category Management');
+		$this->logger->debug('Edited Category [' . $categoryInfo['category'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function updateCategoryOrder($array)
 	{
 		if (count($array) >= 1) {
@@ -4661,7 +5664,7 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function deleteCategory($id)
 	{
 		$response = [
@@ -4675,7 +5678,8 @@ class Organizr
 		];
 		$categoryInfo = $this->getCategoryById($id);
 		if ($categoryInfo) {
-			$this->writeLog('success', 'Category Delete Function -  Deleted Category [' . $categoryInfo['category'] . ']', $this->user['username']);
+			$this->setLoggerChannel('Category Management');
+			$this->logger->debug('Deleted Category [' . $categoryInfo['category'] . ']');
 			$this->setAPIResponse('success', 'Category deleted', 204);
 			return $this->processQueries($response);
 		} else {
@@ -4683,7 +5687,32 @@ class Organizr
 			return false;
 		}
 	}
-	
+
+	public function inconspicuous(): string
+	{
+		if ($this->hasDB()) {
+			if ($this->config['easterEggs']) {
+				return '
+				<div class="org-rox-trigger">
+					<div class="org-rox">
+						<div class="hair"></div>
+						<div class="head">
+							<div class="ear left"></div>
+							<div class="ear right"></div>
+							<div class="face">
+								<div class="eye left"></div>
+								<div class="eye right"></div>
+								<div class="nose"></div>
+								<div class="mouth"></div>
+							</div>
+						</div>
+					</div>
+				</div>';
+			}
+		}
+		return '';
+	}
+
 	public function marketplaceFileListFormat($files, $folder, $type)
 	{
 		foreach ($files as $k => $v) {
@@ -4698,19 +5727,19 @@ class Organizr
 			}
 		}
 		return $filesList;
-		
 	}
-	
+
 	public function removeTheme($theme)
 	{
-		$theme = $this->reverseCleanClassName($theme);
-		$array = $this->getThemesGithub();
+		$this->setLoggerChannel('Theme Marketplace');
+		$theme = $this->cleanClassName($theme, '_');
+		$array = $this->getThemesMarketplace();
 		$arrayLower = array_change_key_case($array);
 		if (!$array) {
 			$this->setAPIResponse('error', 'Could not access theme marketplace', 409);
 			return false;
 		}
-		if (!$arrayLower[$theme]) {
+		if (!isset($arrayLower[$theme])) {
 			$this->setAPIResponse('error', 'Theme does not exist in marketplace', 404);
 			return false;
 		} else {
@@ -4718,174 +5747,214 @@ class Organizr
 			$theme = array_keys($array)[$key];
 		}
 		$array = $array[$theme];
-		$downloadList = $this->marketplaceFileListFormat($array['files'], $array['github_folder'], 'themes');
-		if (!$downloadList) {
-			$this->setAPIResponse('error', 'Could not get download list for theme', 409);
-			return false;
-		}
-		$name = $theme;
-		$version = $array['version'];
-		$installedThemesNew = '';
-		foreach ($downloadList as $k => $v) {
-			$file = array(
-				'from' => $v['githubPath'],
-				'to' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'] . $v['fileName']),
-				'path' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'])
-			);
-			if (!$this->rrmdir($file['to'])) {
-				$this->writeLog('error', 'Theme Function -  Remove File Failed  for: ' . $v['githubPath'], $this->user['username']);
+		$themeDir = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'themes' . DIRECTORY_SEPARATOR . $array['project_folder'] . DIRECTORY_SEPARATOR;
+		$dirExists = file_exists($themeDir);
+		if ($dirExists) {
+			if (!$this->rrmdir($themeDir)) {
+				$this->logger->info('Remove File Failed  for: ' . $array['project_folder']);
 				return false;
 			}
+		} else {
+			$this->setAPIResponse('error', 'Theme is not installed', 404);
+			return false;
 		}
-		if ($this->config['installedThemes'] !== '') {
-			$installedThemes = explode('|', $this->config['installedThemes']);
-			foreach ($installedThemes as $k => $v) {
-				$themes = explode(':', $v);
-				$installedThemesList[$themes[0]] = $themes[1];
-			}
-			if (isset($installedThemesList[$name])) {
-				foreach ($installedThemesList as $k => $v) {
-					if ($k !== $name) {
-						if ($installedThemesNew == '') {
-							$installedThemesNew .= $k . ':' . $v;
-						} else {
-							$installedThemesNew .= '|' . $k . ':' . $v;
-						}
-					}
-				}
-			}
-		}
-		$this->updateConfig(array('installedThemes' => $installedThemesNew));
-		$this->setAPIResponse('success', 'Theme removed', 200, $installedThemesNew);
+		$this->updateInstalledThemes('uninstall', $theme, $array);
+		$this->setAPIResponse('success', 'Theme removed', 200, $array);
 		return true;
 	}
-	
+
 	public function installTheme($theme)
 	{
-		$theme = $this->reverseCleanClassName($theme);
-		$array = $this->getThemesGithub();
+		$this->setLoggerChannel('Theme Marketplace');
+		$theme = $this->cleanClassName($theme, '_');
+		$array = $this->getThemesMarketplace();
 		$arrayLower = array_change_key_case($array);
 		if (!$array) {
 			$this->setAPIResponse('error', 'Could not access theme marketplace', 409);
 			return false;
 		}
-		if (!$arrayLower[$theme]) {
-			$this->setAPIResponse('error', 'Theme does not exist in marketplace', 404);
+		if (!isset($arrayLower[$theme])) {
+			$this->setAPIResponse('error', 'Theme [' . $theme . '] does not exist in marketplace', 404, $arrayLower);
 			return false;
 		} else {
 			$key = array_search($theme, array_keys($arrayLower));
 			$theme = array_keys($array)[$key];
 		}
 		$array = $array[$theme];
-		$downloadList = $this->marketplaceFileListFormat($array['files'], $array['github_folder'], 'themes');
-		if (!$downloadList) {
+		// Check Version of Organizr against minimum version needed
+		$compare = new Composer\Semver\Comparator;
+		if ($compare->lessThan($this->version, $array['minimum_organizr_version'])) {
+			$this->logger->warning('Minimum Organizr version needed: ' . $array['minimum_organizr_version']);
+			$this->setResponse(500, 'Minimum Organizr version needed: ' . $array['minimum_organizr_version'] . ' | Current Version: ' . $this->version);
+			return true;
+		}
+		// It is okay to user Plugin function - we should rename it so it is universal
+		$files = $this->getPluginFilesFromRepo($theme, $array);
+		if ($files) {
+			$downloadList = $this->themeFileListFormat($files, $array['project_folder']);
+		} else {
+			$this->logger->warning('File list failed for: ' . $array['github_folder']);
 			$this->setAPIResponse('error', 'Could not get download list for theme', 409);
 			return false;
 		}
-		$name = $theme;
-		$version = $array['version'];
+		if (!$downloadList) {
+			$this->logger->warning('Setting download list failed for: ' . $array['github_folder']);
+			$this->setAPIResponse('error', 'Could not get download list for theme', 409);
+			return false;
+		}
 		foreach ($downloadList as $k => $v) {
 			$file = array(
 				'from' => $v['githubPath'],
-				'to' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'] . $v['fileName']),
-				'path' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'])
+				'to' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $v['path'] . $v['fileName']),
+				'path' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $v['path'])
 			);
+			$this->makeDir($this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'themes');
 			if (!$this->downloadFileToPath($file['from'], $file['to'], $file['path'])) {
-				$this->writeLog('error', 'Theme Function -  Downloaded File Failed  for: ' . $v['githubPath'], $this->user['username']);
+				$this->setLoggerChannel('Theme Marketplace');
+				$this->logger->warning('Downloaded File Failed  for: ' . $v['githubPath']);
 				$this->setAPIResponse('error', 'Theme download failed', 500);
 				return false;
 			}
 		}
-		if ($this->config['installedThemes'] !== '') {
-			$installedThemes = explode('|', $this->config['installedThemes']);
-			foreach ($installedThemes as $k => $v) {
-				$themes = explode(':', $v);
-				$installedThemesList[$themes[0]] = $themes[1];
-			}
-			if (isset($installedThemesList[$name])) {
-				$installedThemesList[$name] = $version;
-				$installedThemesNew = '';
-				foreach ($installedThemesList as $k => $v) {
-					if ($installedThemesNew == '') {
-						$installedThemesNew .= $k . ':' . $v;
-					} else {
-						$installedThemesNew .= '|' . $k . ':' . $v;
-					}
-				}
-			} else {
-				$installedThemesNew = $this->config['installedThemes'] . '|' . $name . ':' . $version;
-			}
-		} else {
-			$installedThemesNew = $name . ':' . $version;
-		}
-		$this->updateConfig(array('installedThemes' => $installedThemesNew));
-		$this->setAPIResponse('success', 'Theme installed', 200, $installedThemesNew);
+		$this->updateInstalledThemes('install', $theme, $array);
+		$this->setAPIResponse('success', 'Theme installed', 200, $array);
 		return true;
 	}
-	
-	public function removePlugin($plugin)
+
+	public function themeFileListFormat($files, $folder)
 	{
-		$plugin = $this->reverseCleanClassName($plugin);
-		$array = $this->getPluginsGithub();
-		$arrayLower = array_change_key_case($array);
-		if (!$array) {
-			$this->setAPIResponse('error', 'Could not access plugin marketplace', 409);
-			return false;
+		$filesList = false;
+		foreach ($files as $k => $v) {
+			if ($v['type'] !== 'dir') {
+				$filesList[] = array(
+					'fileName' => $v['name'],
+					'path' => $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'themes' . DIRECTORY_SEPARATOR . $folder . DIRECTORY_SEPARATOR . str_replace($v['name'], '', $v['path']),
+					'githubPath' => $v['download_url']
+				);
+			}
 		}
-		if (!$arrayLower[$plugin]) {
-			$this->setAPIResponse('error', 'Plugin does not exist in marketplace', 404);
-			return false;
-		} else {
-			$key = array_search($plugin, array_keys($arrayLower));
-			$plugin = array_keys($array)[$key];
+		$this->makeDir($this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'themes' . DIRECTORY_SEPARATOR . $folder);
+		return $filesList;
+	}
+
+	public function pluginFileListFormat($files, $folder)
+	{
+		$filesList = false;
+		foreach ($files as $k => $v) {
+			if ($v['type'] !== 'dir') {
+				$filesList[] = array(
+					'fileName' => $v['name'],
+					'path' => $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . $folder . DIRECTORY_SEPARATOR . str_replace($v['name'], '', $v['path']),
+					'githubPath' => $v['download_url']
+				);
+			}
 		}
-		$array = $array[$plugin];
-		$downloadList = $this->marketplaceFileListFormat($array['files'], $array['github_folder'], 'plugins');
-		if (!$downloadList) {
-			$this->setAPIResponse('error', 'Could not get download list for plugin', 409);
-			return false;
+		$this->makeDir($this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . $folder);
+		return $filesList;
+	}
+
+	public function getPluginFilesFromGithub($plugin = 'test')
+	{
+		$url = 'https://api.github.com/repos/causefx/organizr/contents/' . $plugin . '?ref=v2-plugins';
+		$options = array('verify' => false);
+		$response = Requests::get($url, array(), $options);
+		if ($response->success) {
+			return json_decode($response->body, true);
 		}
-		$name = $plugin;
-		$version = $array['version'];
-		$installedPluginsNew = '';
-		foreach ($downloadList as $k => $v) {
-			$file = array(
-				'from' => $v['githubPath'],
-				'to' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'] . $v['fileName']),
-				'path' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'])
-			);
-			if (!$this->rrmdir($file['to'])) {
-				$this->writeLog('error', 'Plugin Function -  Remove File Failed  for: ' . $v['githubPath'], $this->user['username']);
+		return false;
+	}
+
+	public function getBranchFromGithub($repo)
+	{
+		$url = 'https://api.github.com/repos/' . $repo;
+		$options = array('verify' => false);
+		$response = Requests::get($url, $this->setGithubAccessToken(), $options);
+		try {
+			if ($response->success) {
+				$github = json_decode($response->body, true);
+				return $github['default_branch'] ?? null;
+			} else {
+				$this->setLoggerChannel('Plugins');
+				$this->logger->warning('Plugin failed to get branch from Github', $this->apiResponseFormatter($response->body));
 				return false;
 			}
+		} catch (Requests_Exception $e) {
+			$this->logger->error($e);
+			$this->setAPIResponse('error', $e->getMessage(), 401);
+			return false;
 		}
-		if ($this->config['installedPlugins'] !== '') {
-			$installedPlugins = explode('|', $this->config['installedPlugins']);
-			foreach ($installedPlugins as $k => $v) {
-				$plugins = explode(':', $v);
-				$installedPluginsList[$plugins[0]] = $plugins[1];
+	}
+
+	public function getFilesFromGithub($repo, $branch)
+	{
+		if (!$repo || !$branch) {
+			return false;
+		}
+		$url = 'https://api.github.com/repos/' . $repo . '/git/trees/' . $branch . '?recursive=1';
+		$options = array('verify' => false);
+		$response = Requests::get($url, $this->setGithubAccessToken(), $options);
+		try {
+			if ($response->success) {
+				$github = json_decode($response->body, true);
+				return is_array($github) ? $github : null;
+			} else {
+				$this->setLoggerChannel('Plugins');
+				$this->logger->warning('Plugin failed to get branch from Github', $this->apiResponseFormatter($response->body));
+				return false;
 			}
-			if (isset($installedPluginsList[$name])) {
-				foreach ($installedPluginsList as $k => $v) {
-					if ($k !== $name) {
-						if ($installedPluginsNew == '') {
-							$installedPluginsNew .= $k . ':' . $v;
-						} else {
-							$installedPluginsNew .= '|' . $k . ':' . $v;
+		} catch (Requests_Exception $e) {
+			$this->logger->error($e);
+			$this->setAPIResponse('error', $e->getMessage(), 401);
+			return false;
+		}
+	}
+
+	public function formatFilesFromGithub($files, $repo, $branch, $folder)
+	{
+		if (!$files || !$repo || !$branch || !$folder) {
+			return false;
+		}
+		if (isset($files['tree'])) {
+			$fileList = [];
+			foreach ($files['tree'] as $k => $v) {
+				if ($v['type'] !== 'tree') {
+					$fileInfo = pathinfo($v['path']);
+					$v['name'] = $fileInfo['basename'];
+					$v['download_url'] = 'https://raw.githubusercontent.com/' . $repo . '/' . $branch . '/' . $v['path'];
+					if ($folder == 'root') {
+						$fileList[] = $v;
+					} else {
+						if (stripos($v['path'], $folder) !== false) {
+							$v['path'] = (substr($v['path'], 0, strlen($folder)) == $folder) ? substr($v['path'], (strlen($folder) + 1)) : $v['path'];
+							$fileList[] = $v;
 						}
 					}
 				}
 			}
+			return $fileList;
 		}
-		$this->updateConfig(array('installedPlugins' => $installedPluginsNew));
-		$this->setAPIResponse('success', 'Plugin removed', 200, $installedPluginsNew);
-		return true;
+		return false;
 	}
-	
+
+	public function getPluginFilesFromRepo($plugin, $pluginDetails)
+	{
+		if (stripos($pluginDetails['repo'], 'github.com') !== false) {
+			$repo = explode('https://github.com/', $pluginDetails['repo']);
+		} else {
+			return false;
+		}
+		$branch = $this->getBranchFromGithub($repo[1]);
+		if ($branch) {
+			return $this->formatFilesFromGithub($this->getFilesFromGithub($repo[1], $branch), $repo[1], $branch, $pluginDetails['github_folder']);
+		}
+		return false;
+	}
+
 	public function installPlugin($plugin)
 	{
+		$this->setLoggerChannel('Plugin Marketplace');
 		$plugin = $this->reverseCleanClassName($plugin);
-		$array = $this->getPluginsGithub();
+		$array = $this->getPluginsMarketplace();
 		$arrayLower = array_change_key_case($array);
 		if (!$array) {
 			$this->setAPIResponse('error', 'Could not access plugin marketplace', 409);
@@ -4899,52 +5968,128 @@ class Organizr
 			$plugin = array_keys($array)[$key];
 		}
 		$array = $array[$plugin];
-		$downloadList = $this->marketplaceFileListFormat($array['files'], $array['github_folder'], 'plugins');
-		if (!$downloadList) {
+		// Check Version of Organizr against minimum version needed
+		$compare = new Composer\Semver\Comparator;
+		if ($compare->lessThan($this->version, $array['minimum_organizr_version'])) {
+			$this->logger->warning('Minimum Organizr version needed: ' . $array['minimum_organizr_version']);
+			$this->setResponse(500, 'Minimum Organizr version needed: ' . $array['minimum_organizr_version'] . ' | Current Version: ' . $this->version);
+			return true;
+		}
+		$files = $this->getPluginFilesFromRepo($plugin, $array);
+		if ($files) {
+			$downloadList = $this->pluginFileListFormat($files, $array['project_folder']);
+		} else {
+			$this->logger->warning('File list failed for: ' . $array['github_folder']);
 			$this->setAPIResponse('error', 'Could not get download list for plugin', 409);
 			return false;
 		}
-		$name = $plugin;
-		$version = $array['version'];
+		if (!$downloadList) {
+			$this->logger->warning('Setting download list failed for: ' . $array['github_folder']);
+			$this->setAPIResponse('error', 'Could not get download list for plugin', 409);
+			return false;
+		}
 		foreach ($downloadList as $k => $v) {
 			$file = array(
 				'from' => $v['githubPath'],
-				'to' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'] . $v['fileName']),
-				'path' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $this->root . $v['path'])
+				'to' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $v['path'] . $v['fileName']),
+				'path' => str_replace(array('/', '\\'), DIRECTORY_SEPARATOR, $v['path'])
 			);
+			$this->makeDir($this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins');
 			if (!$this->downloadFileToPath($file['from'], $file['to'], $file['path'])) {
-				$this->writeLog('error', 'Plugin Function -  Downloaded File Failed  for: ' . $v['githubPath'], $this->user['username']);
+				$this->setLoggerChannel('Plugin Marketplace');
+				$this->logger->warning('Downloaded File Failed  for: ' . $v['githubPath']);
 				$this->setAPIResponse('error', 'Plugin download failed', 500);
 				return false;
 			}
 		}
-		if ($this->config['installedPlugins'] !== '') {
-			$installedPlugins = explode('|', $this->config['installedPlugins']);
-			foreach ($installedPlugins as $k => $v) {
-				$plugins = explode(':', $v);
-				$installedPluginsList[$plugins[0]] = $plugins[1];
-			}
-			if (isset($installedPluginsList[$name])) {
-				$installedPluginsList[$name] = $version;
-				$installedPluginsNew = '';
-				foreach ($installedPluginsList as $k => $v) {
-					if ($installedPluginsNew == '') {
-						$installedPluginsNew .= $k . ':' . $v;
-					} else {
-						$installedPluginsNew .= '|' . $k . ':' . $v;
-					}
-				}
-			} else {
-				$installedPluginsNew = $this->config['installedPlugins'] . '|' . $name . ':' . $version;
-			}
-		} else {
-			$installedPluginsNew = $name . ':' . $version;
-		}
-		$this->updateConfig(array('installedPlugins' => $installedPluginsNew));
-		$this->setAPIResponse('success', 'Plugin installed', 200, $installedPluginsNew);
+		$this->updateInstalledPlugins('install', $plugin, $array);
+		$this->setAPIResponse('success', 'Plugin installed', 200, $array);
 		return true;
 	}
-	
+
+	public function removePlugin($plugin)
+	{
+		$this->setLoggerChannel('Plugin Marketplace');
+		$plugin = $this->reverseCleanClassName($plugin);
+		$array = $this->getPluginsMarketplace();
+		$arrayLower = array_change_key_case($array);
+		if (!$array) {
+			$this->setAPIResponse('error', 'Could not access plugin marketplace', 409);
+			return false;
+		}
+		if (!$arrayLower[$plugin]) {
+			$this->setAPIResponse('error', 'Plugin does not exist in marketplace', 404);
+			return false;
+		} else {
+			$key = array_search($plugin, array_keys($arrayLower));
+			$plugin = array_keys($array)[$key];
+		}
+		$array = $array[$plugin];
+		$pluginDir = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'plugins' . DIRECTORY_SEPARATOR . $array['project_folder'] . DIRECTORY_SEPARATOR;
+		$dirExists = file_exists($pluginDir);
+		if ($dirExists) {
+			if (!$this->rrmdir($pluginDir)) {
+				$this->logger->info('Remove File Failed  for: ' . $array['project_folder']);
+				return false;
+			}
+		} else {
+			$this->setAPIResponse('error', 'Plugin is not installed', 404);
+			return false;
+		}
+		$this->updateInstalledPlugins('uninstall', $plugin, $array);
+		$this->setAPIResponse('success', 'Plugin removed', 200, $array);
+		return true;
+	}
+
+	public function updateInstalledPlugins($action, $plugin, $pluginDetails)
+	{
+		if (!$action || !$plugin || !$pluginDetails) {
+			return false;
+		}
+		$config = $this->config['installedPlugins'];
+		$config = is_array($config) ? $config : [];
+		switch ($action) {
+			case 'install':
+			case 'update':
+				$update[$plugin] = [
+					'name' => $plugin,
+					'version' => $pluginDetails['version'],
+					'repo' => $pluginDetails['repo']
+				];
+				$config = array_merge($config, $update);
+				break;
+			default:
+				unset($config[$plugin]);
+				break;
+		}
+		$this->updateConfig(['installedPlugins' => $config]);
+	}
+
+	public function updateInstalledThemes($action, $theme, $themeDetails)
+	{
+		if (!$action || !$theme || !$themeDetails) {
+			return false;
+		}
+		$config = $this->config['installedThemes'];
+		$config = is_array($config) ? $config : [];
+		switch ($action) {
+			case 'install':
+			case 'update':
+				$update[$theme] = [
+					'name' => $theme,
+					'version' => $themeDetails['version'],
+					'repo' => $themeDetails['repo'],
+					'path' => 'data/themes/' . $themeDetails['project_folder']
+				];
+				$config = array_merge($config, $update);
+				break;
+			default:
+				unset($config[$theme]);
+				break;
+		}
+		$this->updateConfig(['installedThemes' => $config]);
+	}
+
 	public function getThemesGithub()
 	{
 		$url = 'https://raw.githubusercontent.com/causefx/Organizr/v2-themes/themes.json';
@@ -4955,35 +6100,176 @@ class Organizr
 		}
 		return false;
 	}
-	
+
 	public function getPluginsGithub()
 	{
 		$url = 'https://raw.githubusercontent.com/causefx/Organizr/v2-plugins/plugins.json';
 		$options = ($this->localURL($url)) ? array('verify' => false) : array();
-		$response = Requests::get($url, array(), $options);
-		if ($response->success) {
-			return json_decode($response->body, true);
+		try {
+			$response = Requests::get($url, array(), $options);
+			if ($response->success) {
+				return json_decode($response->body, true);
+			}
+		} catch (Requests_Exception $e) {
+			return false;
 		}
 		return false;
 	}
-	
+
+	public function getPluginsMarketplace()
+	{
+		$plugins = $this->getPluginsGithubCombined();
+		foreach ($plugins as $pluginName => $pluginDetails) {
+			$plugins[$pluginName]['installed'] = (isset($this->config['installedPlugins'][$pluginName]));
+			$plugins[$pluginName]['installed_version'] = $this->config['installedPlugins'][$pluginName]['version'] ?? null;
+			$plugins[$pluginName]['needs_update'] = ($plugins[$pluginName]['installed'] && ($plugins[$pluginName]['installed_version'] !== $plugins[$pluginName]['version']));
+			$plugins[$pluginName]['status'] = $this->getPluginStatus($plugins[$pluginName]);
+		}
+		return $plugins;
+	}
+
+	public function getThemesMarketplace()
+	{
+		$themes = $this->getThemesGithubCombined();
+		foreach ($themes as $themeName => $themeDetails) {
+			$themes[$themeName]['installed'] = (isset($this->config['installedThemes'][$themeName]));
+			$themes[$themeName]['installed_version'] = $this->config['installedThemes'][$themeName]['version'] ?? null;
+			$themes[$themeName]['needs_update'] = ($themes[$themeName]['installed'] && ($themes[$themeName]['installed_version'] !== $themes[$themeName]['version']));
+			$themes[$themeName]['status'] = $this->getPluginStatus($themes[$themeName]);
+		}
+		return $themes;
+	}
+
+	public function getThemesGithubCombined()
+	{
+		// Organizr Repo
+		$urls = [$this->getMarketplaceJSONFromRepo('https://github.com/Organizr/Organizr-Themes')];
+		foreach (explode(',', $this->config['externalThemeMarketplaceRepos']) as $repo) {
+			$urls[] = $this->getMarketplaceJSONFromRepo($repo);
+		}
+		$themes = [];
+		foreach ($urls as $repo) {
+			$options = ($this->localURL($repo)) ? array('verify' => false) : array();
+			try {
+				$response = Requests::get($repo, array(), $options);
+				if ($response->success) {
+					$themes = array_merge($themes, json_decode($response->body, true));
+				} else {
+					$this->setLoggerChannel('Themes');
+					$this->logger->warning('Getting Marketplace items from Github', $this->apiResponseFormatter($response->body));
+					return false;
+				}
+			} catch (Requests_Exception $e) {
+				//return false;
+			}
+		}
+		return $themes;
+	}
+
+	public function getPluginStatus($pluginDetails)
+	{
+		if ($pluginDetails['needs_update']) {
+			return 'Update Available';
+		} elseif ($pluginDetails['installed']) {
+			return 'Up to date';
+		} else {
+			return 'Not Installed';
+		}
+	}
+
+	public function getPluginsGithubCombined()
+	{
+		// Organizr Repo
+		$urls = [$this->getMarketplaceJSONFromRepo('https://github.com/Organizr/Organizr-Plugins')];
+		foreach (explode(',', $this->config['externalPluginMarketplaceRepos']) as $repo) {
+			$urls[] = $this->getMarketplaceJSONFromRepo($repo);
+		}
+		$plugins = [];
+		foreach ($urls as $repo) {
+			$options = ($this->localURL($repo)) ? array('verify' => false) : array();
+			try {
+				$response = Requests::get($repo, array(), $options);
+				if ($response->success) {
+					$plugins = array_merge($plugins, json_decode($response->body, true));
+				} else {
+					$this->setLoggerChannel('Plugins');
+					$this->logger->warning('Getting Marketplace items from Github', $this->apiResponseFormatter($response->body));
+					return false;
+				}
+			} catch (Requests_Exception $e) {
+				//return false;
+			}
+		}
+		return $plugins;
+	}
+
+	public function getMarketplaceJSONFromRepo($url)
+	{
+		if (stripos($url, '.json') !== false) {
+			return $url;
+		} elseif (stripos($url, 'github.com') !== false) {
+			$repo = explode('https://github.com/', $url);
+			$newURL = 'https://api.github.com/repos/' . $repo[1] . '/contents';
+			$options = ($this->localURL($newURL)) ? array('verify' => false) : array();
+			try {
+				$response = Requests::get($newURL, $this->setGithubAccessToken(), $options);
+				if ($response->success) {
+					$jsonFiles = json_decode($response->body, true);
+					foreach ($jsonFiles as $file) {
+						if (stripos($file['name'], '.json') !== false) {
+							return $file['download_url'];
+						}
+					}
+					return false;
+				} else {
+					$this->setLoggerChannel('Plugins');
+					$this->logger->warning('Getting Marketplace JSON from Github', $this->apiResponseFormatter($response->body));
+					return false;
+				}
+			} catch (Requests_Exception $e) {
+				return false;
+			}
+		}
+		return false;
+	}
+
+	public function setGithubAccessToken()
+	{
+		return ($this->config['githubAccessToken'] !== '') ? ['Authorization' => 'token ' . $this->config['githubAccessToken']] : [];
+	}
+
+	public function formatGithubAccessToken()
+	{
+		$accessToken = $this->setGithubAccessToken();
+		if (count($accessToken) >= 1) {
+			return key($accessToken) . ': ' . $accessToken[key($accessToken)];
+		} else {
+			return '';
+		}
+	}
+
 	public function getOpenCollectiveBackers()
 	{
 		$url = 'https://opencollective.com/organizr/members/users.json?limit=100&offset=0';
 		$options = ($this->localURL($url)) ? array('verify' => false) : array();
-		$response = Requests::get($url, array(), $options);
-		if ($response->success) {
-			$api = json_decode($response->body, true);
-			foreach ($api as $k => $backer) {
-				$api[$k] = array_merge($api[$k], ['sortName' => strtolower($backer['name'])]);
+		try {
+			$response = Requests::get($url, array(), $options);
+			if ($response->success) {
+				$api = json_decode($response->body, true);
+				foreach ($api as $k => $backer) {
+					$api[$k] = array_merge($api[$k], ['sortName' => strtolower($backer['name'])]);
+				}
+				$this->setAPIResponse('success', '', 200, $api);
+				return $api;
 			}
-			$this->setAPIResponse('success', '', 200, $api);
-			return $api;
+		} catch (Requests_Exception $e) {
+			$this->setResponse(500, $e->getMessage());
+			return false;
 		}
 		$this->setAPIResponse('error', 'Error connecting to Open Collective', 409);
 		return false;
 	}
-	
+
 	public function getGithubSponsors()
 	{
 		$url = 'https://github.com/sponsors/causefx';
@@ -4994,11 +6280,11 @@ class Organizr
 			$dom = new PHPHtmlParser\Dom;
 			try {
 				$dom->loadStr($response->body);
-				$contents = $dom->find('#sponsors .clearfix div');
+				$contents = $dom->find('div#sponsors a');
 				foreach ($contents as $content) {
 					$html = $content->innerHtml;
 					preg_match('/(@[a-zA-Z])\w+/', $html, $username);
-					preg_match('/(?i)\b((?:https?:\/\/|www\d{0,3}[.]|[a-z0-9.\-]+[.][a-z]{2,4}\/)(?:[^\s()<>]+|\(([^\s()<>]+|(\([^\s()<>]+\)))*\))+(?:\(([^\s()<>]+|(\([^\s()<>]+\)))*\)|[^\s`!()\[\]{};:\'\".,<>?«»“”‘’]))/', $html, $image);
+					preg_match('/(?i)\b((?:https?:\/\/|www\d{0,3}[.]|[a-z0-9.\-]+[.][a-z]{2,4}\/)(?:[^\s()<>]+|\(([^\s()<>]+|(\([^\s()<>]+\)))*\))+(?:\(([^\s()<>]+|(\([^\s()<>]+\)))*\)|[^\s`!()\[\]{};:\'\".,<>?«»""\'\']))/', $html, $image);
 					if (isset($image[0]) && isset($username[0])) {
 						$sponsors[] = [
 							'name' => str_replace('@', '', $username[0]),
@@ -5012,7 +6298,7 @@ class Organizr
 				}
 				$this->setAPIResponse('success', '', 200, $sponsors);
 				return $sponsors;
-			} catch (\PHPHtmlParser\Exceptions\ChildNotFoundException | \PHPHtmlParser\Exceptions\CircularException | \PHPHtmlParser\Exceptions\LogicalException | \PHPHtmlParser\Exceptions\StrictException | \PHPHtmlParser\Exceptions\ContentLengthException | \PHPHtmlParser\Exceptions\NotLoadedException $e) {
+			} catch (\PHPHtmlParser\Exceptions\ChildNotFoundException|\PHPHtmlParser\Exceptions\CircularException|\PHPHtmlParser\Exceptions\LogicalException|\PHPHtmlParser\Exceptions\StrictException|\PHPHtmlParser\Exceptions\ContentLengthException|\PHPHtmlParser\Exceptions\NotLoadedException $e) {
 				$this->setAPIResponse('error', 'Error connecting to Github', 409);
 				return false;
 			}
@@ -5020,7 +6306,7 @@ class Organizr
 		$this->setAPIResponse('error', 'Error connecting to Github', 409);
 		return false;
 	}
-	
+
 	public function getAllSponsors()
 	{
 		$sponsors = [];
@@ -5041,18 +6327,23 @@ class Organizr
 		$this->setAPIResponse('success', '', 200, $sponsors);
 		return $sponsors;
 	}
-	
+
 	public function getOrganizrSmtpFromAPI()
 	{
 		$url = 'https://api.organizr.app/?cmd=smtp';
 		$options = ($this->localURL($url)) ? array('verify' => false) : array();
-		$response = Requests::get($url, array(), $options);
-		if ($response->success) {
-			return json_decode($response->body, true);
+		try {
+			$response = Requests::get($url, array(), $options);
+			if ($response->success) {
+				return json_decode($response->body, true);
+			}
+		} catch (Requests_Exception $e) {
+			$this->setResponse(500, $e->getMessage());
+			return false;
 		}
 		return false;
 	}
-	
+
 	public function saveOrganizrSmtpFromAPI()
 	{
 		$api = $this->getOrganizrSmtpFromAPI();
@@ -5064,14 +6355,14 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function guestHash($start, $end)
 	{
 		$ip = $this->userIP();
 		$ip = md5($ip);
 		return substr($ip, $start, $end);
 	}
-	
+
 	public function rrmdir($dir)
 	{
 		ini_set('max_execution_time', 0);
@@ -5089,7 +6380,7 @@ class Organizr
 		}
 		return true;
 	}
-	
+
 	public function rcopy($src, $dst)
 	{
 		ini_set('max_execution_time', 0);
@@ -5110,32 +6401,34 @@ class Organizr
 		}
 		return true;
 	}
-	
+
 	public function unzipFile($zipFile)
 	{
 		ini_set('max_execution_time', 0);
 		set_time_limit(0);
 		$zip = new ZipArchive;
 		$extractPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "upgrade/";
+		$this->setLoggerChannel('File Management');
 		if ($zip->open($extractPath . $zipFile) != "true") {
-			$this->writeLog("error", "organizr could not unzip upgrade.zip");
+			$this->logger->warning('organizr could not unzip upgrade.zip');
 		} else {
-			$this->writeLog("success", "organizr unzipped upgrade.zip");
+			$this->logger->debug('organizr unzipped upgrade.zip');
 		}
 		/* Extract Zip File */
 		$zip->extractTo($extractPath);
 		$zip->close();
 		return true;
 	}
-	
+
 	public function downloadFile($url, $path)
 	{
 		ini_set('max_execution_time', 0);
 		set_time_limit(0);
 		$folderPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "upgrade" . DIRECTORY_SEPARATOR;
+		$this->setLoggerChannel('File Management');
 		if (!file_exists($folderPath)) {
 			if (@!mkdir($folderPath)) {
-				$this->writeLog('error', 'Update Function -  Folder Creation failed', $this->user['username']);
+				$this->logger->warning('Folder Creation failed');
 				return false;
 			}
 		}
@@ -5157,59 +6450,74 @@ class Organizr
 				}
 			}
 		} else {
-			$this->writeLog("error", "organizr could not download $url");
+			$this->logger->warning('Organizr could not download ' . $url);
 			return false;
 		}
 		if ($file) {
 			fclose($file);
-			$this->writeLog("success", "organizr finished downloading the github zip file");
+			$this->logger->debug('Organizr finished downloading the github zip file');
 		} else {
-			$this->writeLog("error", "organizr could not download the github zip file");
+			$this->logger->warning('Organizr could not download the github zip file');
 			return false;
 		}
 		if ($newf) {
 			fclose($newf);
-			$this->writeLog("success", "organizr created upgrade zip file from github zip file");
+			$this->logger->debug('Organizr created upgrade zip file from github zip file');
 		} else {
-			$this->writeLog("error", "organizr could not create upgrade zip file from github zip file");
+			$this->logger->warning('Organizr could not create upgrade zip file from github zip file');
 			return false;
 		}
 		return true;
 	}
-	
+
 	public function downloadFileToPath($from, $to, $path)
 	{
+		if (((stripos($from, 'api.github.com') !== false) || (stripos($from, 'raw.githubusercontent.com') !== false)) && $this->config['githubAccessToken'] !== '') {
+			$context = stream_context_create(
+				array(
+					'ssl' => array(
+						'verify_peer' => false,
+						'cafile' => $this->getCert()
+					),
+					'http' => array(
+						'method' => 'GET',
+						'header' => $this->formatGithubAccessToken()
+					)
+				)
+			);
+		} else {
+			$context = stream_context_create([]);
+		}
 		ini_set('max_execution_time', 0);
 		set_time_limit(0);
-		if (@!mkdir($path, 0777, true)) {
-			$this->writeLog("error", "organizr could not create folder or folder already exists", 'SYSTEM');
-		}
-		$file = fopen($from, 'rb');
+
+		$this->makeDir($path);
+		$file = fopen($from, 'rb', false, $context);
 		if ($file) {
-			$newf = fopen($to, 'wb');
+			$newf = fopen($to, 'wb', false, $context);
 			if ($newf) {
 				while (!feof($file)) {
 					fwrite($newf, fread($file, 1024 * 8), 1024 * 8);
 				}
 			}
 		} else {
-			$this->writeLog("error", "organizr could not download file", 'SYSTEM');
+			$this->logger->warning('Organizr could not download file');
 		}
 		if ($file) {
 			fclose($file);
-			$this->writeLog("success", "organizr finished downloading the file", 'SYSTEM');
+			$this->logger->debug('Organizr finished downloading the file');
 		} else {
-			$this->writeLog("error", "organizr could not download the file", 'SYSTEM');
+			$this->logger->warning('Organizr could not download file');
 		}
 		if ($newf) {
 			fclose($newf);
-			$this->writeLog("success", "organizr saved/moved the file", 'SYSTEM');
+			$this->logger->debug('Organizr saved and/or moved the file');
 		} else {
-			$this->writeLog("error", "organizr could not saved/moved the file", 'SYSTEM');
+			$this->logger->warning('Organizr could not save and/or move the file');
 		}
 		return true;
 	}
-	
+
 	public function getAllUsers($includeGroups = false)
 	{
 		$response = [
@@ -5234,7 +6542,7 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function getAllGroups()
 	{
 		$response = [
@@ -5259,25 +6567,28 @@ class Organizr
 		}
 		return $this->processQueries($response);
 	}
-	
+
 	public function importUsers($array)
 	{
 		$imported = 0;
-		foreach ($array as $user) {
-			$password = $this->random_ascii_string(30);
-			if ($user['username'] !== '' && $user['email'] !== '' && $password !== '') {
-				$newUser = $this->createUser($user['username'], $password, $user['email']);
-				if (!$newUser) {
-					$this->writeLog('error', 'Import Function - Error', $user['username']);
-				} else {
-					$imported++;
+		if ($array) {
+			foreach ($array as $user) {
+				$password = $this->random_ascii_string(30);
+				if ($user['username'] !== '' && $user['email'] !== '' && $password !== '') {
+					$newUser = $this->createUser($user['username'], $password, $user['email']);
+					if (!$newUser) {
+						$this->setLoggerChannel('User Management');
+						$this->logger->warning('An error occurred during user import');
+					} else {
+						$imported++;
+					}
 				}
 			}
 		}
 		$this->setAPIResponse('success', 'Imported ' . $imported . ' users', 200);
 		return true;
 	}
-	
+
 	public function importUsersType($type)
 	{
 		if ($type !== '') {
@@ -5294,7 +6605,7 @@ class Organizr
 		}
 		return false;
 	}
-	
+
 	public function allPlexUsers($newOnly = false, $friendsOnly = false)
 	{
 		try {
@@ -5325,6 +6636,7 @@ class Organizr
 									foreach ($child->Server as $server) {
 										if ((string)$server['machineIdentifier'] == $this->config['plexID']) {
 											$machineMatches = true;
+											$shareId = $server['id'];
 										}
 									}
 									if ($machineMatches) {
@@ -5332,6 +6644,7 @@ class Organizr
 											'username' => (string)$child['username'],
 											'email' => (string)$child['email'],
 											'id' => (string)$child['id'],
+											'shareId' => (string)$shareId
 										);
 									}
 								} else {
@@ -5341,7 +6654,6 @@ class Organizr
 										'id' => (string)$child['id'],
 									);
 								}
-								
 							}
 						}
 						return $results;
@@ -5350,11 +6662,12 @@ class Organizr
 			}
 			return false;
 		} catch (Requests_Exception $e) {
-			$this->writeLog('success', 'Plex Import User Function - Error: ' . $e->getMessage(), 'SYSTEM');
+			$this->setLoggerChannel('User Management');
+			$this->logger->error($e);
 		}
 		return false;
 	}
-	
+
 	public function allJellyfinUsers($newOnly = false)
 	{
 		try {
@@ -5390,11 +6703,12 @@ class Organizr
 			}
 			return false;
 		} catch (Requests_Exception $e) {
-			$this->writeLog('success', 'Jellyfin Import User Function - Error: ' . $e->getMessage(), 'SYSTEM');
+			$this->setLoggerChannel('User Management');
+			$this->logger->error($e);
 		}
 		return false;
 	}
-	
+
 	public function allEmbyUsers($newOnly = false)
 	{
 		try {
@@ -5430,11 +6744,27 @@ class Organizr
 			}
 			return false;
 		} catch (Requests_Exception $e) {
-			$this->writeLog('success', 'Emby Import User Function - Error: ' . $e->getMessage(), 'SYSTEM');
+			$this->setLoggerChannel('User Management');
+			$this->logger->error($e);
 		}
 		return false;
 	}
-	
+
+	public function validateEmail($email)
+	{
+		return filter_var(trim($email), FILTER_VALIDATE_EMAIL);
+	}
+
+	public function sanitizeEmail($email)
+	{
+		return filter_var(trim($email), FILTER_SANITIZE_EMAIL);
+	}
+
+	public function sanitizeUserString($string)
+	{
+		return htmlspecialchars(trim($string));
+	}
+
 	public function updateUser($id, $array)
 	{
 		if (!$id) {
@@ -5462,8 +6792,12 @@ class Organizr
 				$this->setAPIResponse('error', 'Username was set but empty', 409);
 				return false;
 			}
+			$array['username'] = $this->sanitizeUserString($array['username']);
 			if ($this->usernameTaken($array['username'], $array['username'], $id)) {
 				$this->setAPIResponse('error', 'Username: ' . $array['username'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['username'], 50, true)) {
 				return false;
 			}
 		}
@@ -5472,8 +6806,17 @@ class Organizr
 				$this->setAPIResponse('error', 'Email was set but empty', 409);
 				return false;
 			}
+			if ($this->validateEmail($array['email'])) {
+				$array['email'] = $this->sanitizeEmail($array['email']);
+			} else {
+				$this->setResponse(409, 'Email is not a valid email', ['email' => $array['email']]);
+				return false;
+			}
 			if ($this->usernameTaken($array['email'], $array['email'], $id)) {
 				$this->setAPIResponse('error', 'Email: ' . $array['email'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['email'], 50, true)) {
 				return false;
 			}
 		}
@@ -5511,6 +6854,9 @@ class Organizr
 			}
 			$array['password'] = password_hash($array['password'], PASSWORD_BCRYPT);
 		}
+		if (array_key_exists('image', $array)) {
+			$array['image'] = $this->sanitizeUserString($array['image']);
+		}
 		if (array_key_exists('register_date', $array)) {
 			$this->setAPIResponse('error', 'Cannot update register date', 409);
 			return false;
@@ -5527,10 +6873,11 @@ class Organizr
 			),
 		];
 		$this->setAPIResponse(null, 'User info updated');
-		$this->writeLog('success', 'User Editor Function -  Updated User Info for [' . $user['username'] . ']', $this->user['username']);
+		$this->setLoggerChannel('User Management');
+		$this->logger->info('Updated User Info for [' . $user['username'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function deleteUser($id)
 	{
 		$response = [
@@ -5547,16 +6894,17 @@ class Organizr
 			$this->setAPIResponse('error', 'Cannot delete your own user', 409);
 			return false;
 		}
-		if ($userInfo) {
-			$this->writeLog('success', 'User Delete Function -  Deleted User [' . $userInfo['username'] . ']', $this->user['username']);
-			$this->setAPIResponse('success', 'User deleted', 204);
-			return $this->processQueries($response);
-		} else {
+		if (!$userInfo) {
 			$this->setAPIResponse('error', 'id not found', 404);
 			return false;
 		}
+		$this->setLoggerChannel('User Management');
+		$this->logger->info('Deleted User [' . $userInfo['username'] . ']');
+		$this->revokeTokensByUserId($id);
+		$this->setAPIResponse('success', 'User deleted', 204);
+		return $this->processQueries($response);
 	}
-	
+
 	public function addUser($array)
 	{
 		$username = $array['username'] ?? null;
@@ -5566,19 +6914,49 @@ class Organizr
 			$this->setAPIResponse('error', 'Username was not supplied', 409);
 			return false;
 		}
+		if ($username == '') {
+			$this->setResponse(409, 'Username was set but empty');
+			return false;
+		} else {
+			$username = $this->sanitizeUserString($username);
+		}
 		if (!$password) {
 			$this->setAPIResponse('error', 'Password was not supplied', 409);
 			return false;
 		}
+		if (!$email) {
+			$this->setAPIResponse('error', 'Email was set not supplied', 409);
+			return false;
+		}
+		if ($email == '') {
+			$this->setAPIResponse('error', 'Email was set but empty', 409);
+			return false;
+		}
+		if ($this->validateEmail($email)) {
+			$email = $this->sanitizeEmail($email);
+		} else {
+			$this->setResponse(409, 'Email is not a valid email', ['email' => $email]);
+			return false;
+		}
+		if (!$this->qualifyLength($username, 50, true)) {
+			return false;
+		}
+		if (!$this->qualifyLength($email, 50, true)) {
+			return false;
+		}
+		if (!$this->qualifyLength($password, 200, true)) {
+			return false;
+		}
+		$this->setLoggerChannel('User Management');
 		if ($this->createUser($username, $password, $email)) {
-			$this->writeLog('success', 'Create User Function - Account created for [' . $username . ']', $this->user['username']);
+			$this->logger->info('Account created for [' . $username . ']');
 			return true;
 		} else {
-			$this->writeLog('error', 'Create User Function - An error occurred', $this->user['username']);
+			$this->logger->warning('An error occurred');
 			return false;
 		}
 	}
-	
+
 	public function createUser($username, $password, $email = null)
 	{
 		$username = $username ?? null;
@@ -5588,12 +6966,32 @@ class Organizr
 			$this->setAPIResponse('error', 'Username was set but empty', 409);
 			return false;
 		}
+		$username = $this->sanitizeUserString($username);
 		if (!$password) {
 			$this->setAPIResponse('error', 'Password was set but empty', 409);
 			return false;
 		}
+		if ($email == '') {
+			$this->setAPIResponse('error', 'Email was set but empty', 409);
+			return false;
+		}
+		if ($this->validateEmail($email)) {
+			$email = $this->sanitizeEmail($email);
+		} else {
+			$this->setResponse(409, 'Email is not a valid email', ['email' => $email]);
+			return false;
+		}
 		if ($this->usernameTaken($username, $email)) {
 			$this->setAPIResponse('error', 'Username: ' . $username . ' or Email: ' . $email . ' is already taken', 409);
+			return false;
+		}
+		if (!$this->qualifyLength($username, 50, true)) {
+			return false;
+		}
+		if (!$this->qualifyLength($email, 50, true)) {
+			return false;
+		}
+		if (!$this->qualifyLength($password, 200, true)) {
 			return false;
 		}
 		$defaults = $this->getDefaultGroup();
@@ -5604,7 +7002,7 @@ class Organizr
 			'group' => $defaults['group'],
 			'group_id' => $defaults['group_id'],
 			'image' => $this->gravatar($email),
-			'register_date' => $this->currentTime,
+			'register_date' => gmdate('Y-m-d H:i:s'),
 		];
 		$response = [
 			array(
@@ -5618,7 +7016,7 @@ class Organizr
 		$this->setAPIResponse('success', 'User created', 200);
 		return $this->processQueries($response);
 	}
-	
+
 	public function updateGroup($id, $array)
 	{
 		if (!$id || $id == '') {
@@ -5639,15 +7037,18 @@ class Organizr
 		if (array_key_exists('group_id', $array)) {
 			$this->setAPIResponse('error', 'Cannot change group_id', 409);
 			return false;
-			
 		}
 		if (array_key_exists('group', $array)) {
 			if ($array['group'] == '') {
 				$this->setAPIResponse('error', 'Group was set but empty', 409);
 				return false;
 			}
+			$array['group'] = $this->sanitizeUserString($array['group']);
 			if ($this->isGroupNameTaken($array['group'], $id)) {
 				$this->setAPIResponse('error', 'Group name: ' . $array['group'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['group'], 50, true)) {
 				return false;
 			}
 		}
@@ -5656,6 +7057,7 @@ class Organizr
 				$this->setAPIResponse('error', 'Image was set but empty', 409);
 				return false;
 			}
+			$array['image'] = $this->sanitizeUserString($array['image']);
 		}
 		if (array_key_exists('default', $array)) {
 			if ($groupInfo['group_id'] == 0 || $groupInfo['group_id'] == 999) {
@@ -5679,10 +7081,11 @@ class Organizr
 			),
 		];
 		$this->setAPIResponse(null, 'Group info updated');
-		$this->writeLog('success', 'Group Editor Function -  Edited Group Info for [' . $groupInfo['group'] . ']', $this->user['username']);
+		$this->setLoggerChannel('Group Management');
+		$this->logger->info('Edited Group Info for [' . $groupInfo['group'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function deleteGroup($id)
 	{
 		$response = [
@@ -5704,7 +7107,8 @@ class Organizr
 			return false;
 		}
 		if ($groupInfo) {
-			$this->writeLog('success', 'Group Delete Function -  Deleted Group [' . $groupInfo['group'] . ']', $this->user['username']);
+			$this->setLoggerChannel('Group Management');
+			$this->logger->info('Deleted Group [' . $groupInfo['group'] . ']');
 			$this->setAPIResponse('success', 'Group deleted', 204);
 			return $this->processQueries($response);
 		} else {
@@ -5712,7 +7116,7 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function addGroup($array)
 	{
 		if (!$array) {
@@ -5723,8 +7127,12 @@ class Organizr
 		$array['default'] = ($array['default']) ?? 0;
 		$array['group_id'] = $this->getNextGroupOrder() + 1;
 		if (array_key_exists('group', $array)) {
+			$array['group'] = $this->sanitizeUserString($array['group']);
 			if ($this->isGroupNameTaken($array['group'])) {
 				$this->setAPIResponse('error', 'Group name: ' . $array['group'] . ' is already taken', 409);
+				return false;
+			}
+			if (!$this->qualifyLength($array['group'], 50, true)) {
 				return false;
 			}
 		} else {
@@ -5736,6 +7144,7 @@ class Organizr
 				$this->setAPIResponse('error', 'Group image cannot be empty', 422);
 				return false;
 			}
+			$array['image'] = $this->sanitizeUserString($array['image']);
 		} else {
 			$this->setAPIResponse('error', 'Group image was not supplied', 422);
 			return false;
@@ -5749,11 +7158,12 @@ class Organizr
 				)
 			),
 		];
-		$this->setAPIResponse(null, 'Tab added');
-		$this->writeLog('success', 'Tab Editor Function -  Added Tab for [' . $array['name'] . ']', $this->user['username']);
+		$this->setAPIResponse(null, 'Group added');
+		$this->setLoggerChannel('Group Management');
+		$this->logger->info('Added Group for [' . $array['group'] . ']');
 		return $this->processQueries($response);
 	}
-	
+
 	public function userList($type = null)
 	{
 		switch ($type) {
@@ -5783,7 +7193,8 @@ class Organizr
 							return $libraryList;
 						}
 					} catch (Requests_Exception $e) {
-						$this->writeLog('error', 'Plex Connect Function - Error: ' . $e->getMessage(), 'SYSTEM');
+						$this->setLoggerChannel('User Management');
+						$this->logger->error($e);
 					}
 				}
 				break;
@@ -5793,14 +7204,14 @@ class Organizr
 		}
 		return false;
 	}
-	
-	
+
+
 	public function encrypt($password, $key = null)
 	{
 		$key = ($key) ? $key : ((isset($this->config['organizrHash'])) ? $this->config['organizrHash'] : null);
 		return openssl_encrypt($password, 'AES-256-CBC', $key, 0, $this->fillString($key, 16));
 	}
-	
+
 	public function decrypt($password, $key = null)
 	{
 		if (empty($password)) {
@@ -5809,7 +7220,7 @@ class Organizr
 		$key = ($key) ? $key : ((isset($this->config['organizrHash'])) ? $this->config['organizrHash'] : null);
 		return openssl_decrypt($password, 'AES-256-CBC', $key, 0, $this->fillString($key, 16));
 	}
-	
+
 	public function checkValidCert($file)
 	{
 		if (file_exists($file)) {
@@ -5818,7 +7229,7 @@ class Organizr
 			return false;
 		}
 	}
-	
+
 	public function getCert()
 	{
 		$url = 'http://curl.haxx.se/ca/cacert.pem';
@@ -5843,7 +7254,47 @@ class Organizr
 		}
 		return ($this->checkValidCert($file)) ? $file : $file2;
 	}
-	
+
+	public function hasCustomCert()
+	{
+		return file_exists($this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cert' . DIRECTORY_SEPARATOR . 'custom.pem');
+	}
+
+	public function getCustomCert()
+	{
+		return ($this->hasCustomCert()) ? $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cert' . DIRECTORY_SEPARATOR . 'custom.pem' : false;
+	}
+
+	public function uploadCert()
+	{
+		$filesCheck = array_filter($_FILES);
+		if (!empty($filesCheck) && $this->approvedFileExtension($_FILES['file']['name'], 'cert')) {
+			ini_set('upload_max_filesize', '10M');
+			ini_set('post_max_size', '10M');
+			$tempFile = $_FILES['file']['tmp_name'];
+			$targetPath = $this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cert' . DIRECTORY_SEPARATOR;
+			$targetFile = $targetPath . 'custom.pem';
+			$this->setAPIResponse(null, pathinfo($_FILES['file']['name'], PATHINFO_BASENAME) . ' has been uploaded', null);
+			$this->makeDir($this->root . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'cert');
+			return move_uploaded_file($tempFile, $targetFile);
+		} else {
+			$this->setAPIResponse('error', pathinfo($_FILES['file']['name'], PATHINFO_BASENAME) . ' is not approved to be uploaded', 403);
+			return false;
+		}
+	}
+
+	public function createCronFile()
+	{
+		$file = $this->root . DIRECTORY_SEPARATOR . 'Cron.txt';
+		file_put_contents($file, time());
+	}
+
+	public function checkCronFile()
+	{
+		$file = $this->root . DIRECTORY_SEPARATOR . 'Cron.txt';
+		return file_exists($file) && time() - 120 < filemtime($file);
+	}
+
 	public function plexJoinAPI($array)
 	{
 		$username = ($array['username']) ?? null;
@@ -5863,10 +7314,10 @@ class Organizr
 		}
 		return $this->plexJoin($username, $email, $password);
 	}
-	
+
 	public function plexJoin($username, $email, $password)
 	{
-		
+
 		try {
 			$url = 'https://plex.tv/api/v2/users';
 			$headers = array(
@@ -5900,13 +7351,14 @@ class Organizr
 			$this->setAPIResponse($status, $msg, $code);
 			return (!empty($success) && empty($errors));
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Plex.TV Connect Function - Error: ' . $e->getMessage(), 'SYSTEM');
+			$this->setLoggerChannel('User Management');
+			$this->logger->error($e);
 			$this->setAPIResponse('error', 'An Error Occurred', 409);
 			return false;
 		}
 		return false;
 	}
-	
+
 	public function lockCurrentUser()
 	{
 		if ($this->user['userID'] == '999') {
@@ -5915,10 +7367,10 @@ class Organizr
 		}
 		return $this->lockUser($this->user['userID']);
 	}
-	
+
 	public function lockUser($id)
 	{
-		
+
 		$user = $this->getUserById($id);
 		if (!$user) {
 			$this->setAPIResponse('error', 'User not found', 404);
@@ -5935,11 +7387,12 @@ class Organizr
 				)
 			),
 		];
-		$this->writeLog('success', 'User Lockout Function - User: ' . $user['username'] . ' account locked', $this->user['username']);
+		$this->setLoggerChannel('User Management');
+		$this->logger->info('User: ' . $user['username'] . ' account locked');
 		$this->setAPIResponse('success', 'User account locked', 200);
 		return $this->processQueries($response);
 	}
-	
+
 	public function unlockCurrentUser($array)
 	{
 		if ($array['password'] == '') {
@@ -5953,7 +7406,7 @@ class Organizr
 		}
 		return $this->unlockUser($this->user['userID']);
 	}
-	
+
 	public function unlockUser($id)
 	{
 		$user = $this->getUserById($id);
@@ -5972,12 +7425,13 @@ class Organizr
 				)
 			),
 		];
-		$this->writeLog('success', 'User Lockout Function - User: ' . $user['username'] . ' account unlocked', $this->user['username']);
+		$this->setLoggerChannel('User Management');
+		$this->logger->info('User: ' . $user['username'] . ' account unlocked');
 		$this->setAPIResponse('success', 'User account unlocked', 200);
 		return $this->processQueries($response);
 	}
-	
-	public function youtubeSearch($query)
+
+public function youtubeSearch($query)
 	{
 		if (!$query) {
 			$this->setAPIResponse('error', 'No query supplied', 422);
@@ -5993,7 +7447,9 @@ class Organizr
 		$key = $keys[$randomKeyIndex];
 		$apikey = ($this->config['youtubeAPI'] !== '') ? $this->config['youtubeAPI'] : $key;
 		$results = false;
-		$url = "https://www.googleapis.com/youtube/v3/search?part=snippet&q=$query+official+trailer&part=snippet&maxResults=1&type=video&videoDuration=short&key=$apikey";
+		// Ensure query is URL-encoded to avoid API errors
+		$safeQuery = urlencode($query . ' official trailer');
+		$url = "https://www.googleapis.com/youtube/v3/search?part=snippet&q={$safeQuery}&maxResults=1&type=video&videoDuration=short&key={$apikey}";
 		$response = Requests::get($url);
 		if ($response->success) {
 			$results = json_decode($response->body, true);
@@ -6004,7 +7460,95 @@ class Organizr
 			return false;
 		}
 	}
-	
+
+	/**
+	 * Validate that URL is external and not a local/internal resource
+	 * Prevents SSRF attacks by blocking local file access and private IP ranges
+	 * 
+	 * @param string $url The URL to validate
+	 * @return bool True if URL is external and safe, false otherwise
+	 */
+	private function isExternalURL($url)
+	{
+		// Parse the URL
+		$parsedUrl = parse_url($url);
+		
+		if (!$parsedUrl || !isset($parsedUrl['scheme']) || !isset($parsedUrl['host'])) {
+			return false;
+		}
+		
+		// Block file:// and other non-http(s) schemes
+		$scheme = strtolower($parsedUrl['scheme']);
+		if (!in_array($scheme, ['http', 'https'])) {
+			return false;
+		}
+		
+		$host = strtolower($parsedUrl['host']);
+		
+		// Block localhost variations
+		$localhostPatterns = [
+			'localhost',
+			'127.0.0.1',
+			'0.0.0.0',
+			'::1',
+			'0:0:0:0:0:0:0:1'
+		];
+		
+		if (in_array($host, $localhostPatterns)) {
+			return false;
+		}
+		
+		// Resolve hostname to IP if it's not already an IP
+		$ip = $host;
+		if (!filter_var($host, FILTER_VALIDATE_IP)) {
+			$ip = gethostbyname($host);
+			// If gethostbyname fails, it returns the hostname unchanged
+			if ($ip === $host) {
+				// Could not resolve - for security, block unresolvable hosts
+				return false;
+			}
+		}
+		
+		// Block private IP ranges (IPv4)
+		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+			// Convert IP to long for range checking
+			$ipLong = ip2long($ip);
+			
+			// Private IP ranges:
+			// 10.0.0.0 - 10.255.255.255
+			// 172.16.0.0 - 172.31.255.255
+			// 192.168.0.0 - 192.168.255.255
+			// 169.254.0.0 - 169.254.255.255 (link-local)
+			// 127.0.0.0 - 127.255.255.255 (loopback)
+			$privateRanges = [
+				['10.0.0.0', '10.255.255.255'],
+				['172.16.0.0', '172.31.255.255'],
+				['192.168.0.0', '192.168.255.255'],
+				['169.254.0.0', '169.254.255.255'],
+				['127.0.0.0', '127.255.255.255']
+			];
+			
+			foreach ($privateRanges as $range) {
+				$rangeStart = ip2long($range[0]);
+				$rangeEnd = ip2long($range[1]);
+				if ($ipLong >= $rangeStart && $ipLong <= $rangeEnd) {
+					return false;
+				}
+			}
+		}
+		
+		// Block private/local IPv6 addresses
+		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+			// Block IPv6 loopback (::1) and link-local (fe80::/10)
+			if (strpos($ip, '::1') === 0 || strpos($ip, 'fe80:') === 0 || strpos($ip, 'fc00:') === 0 || strpos($ip, 'fd00:') === 0) {
+				return false;
+			}
+		}
+		
+		// URL passed all checks - it's external
+		return true;
+	}
+
 	public function scrapePage($array)
 	{
 		try {
@@ -6015,6 +7559,11 @@ class Organizr
 				return false;
 			}
 			$url = $this->qualifyURL($url);
+			// Security: Only allow external URLs, block local/internal resources
+			if (!$this->isExternalURL($url)) {
+				$this->setAPIResponse('error', 'Access to local or internal URLs is not allowed', 403);
+				return false;
+			}
 			$data = array(
 				'full_url' => $url,
 				'drill_url' => $this->qualifyURL($url, true)
@@ -6041,26 +7590,213 @@ class Organizr
 				return false;
 			}
 		} catch (Requests_Exception $e) {
-			$this->setAPIResponse('error', $e->getMessage(), 500);
+			$this->setResponse(500, $e->getMessage());
 			return false;
 		}
 	}
-	
+
+	public function chooseInstance($url = null, $token = null, $instance = 0, $type = null)
+	{
+		if (!$url || !$token) {
+			return false;
+		}
+		$list = $this->csvHomepageUrlToken($url, $token);
+		if ($type) {
+			$type = strtolower($type);
+			switch ($type) {
+				case 'url':
+				case 'token':
+					break;
+				default:
+					$type = 'url';
+					break;
+			}
+			if (is_numeric($instance)) {
+				return $list[$instance][$type];
+			} else {
+				return $list;
+			}
+		}
+		if (is_numeric($instance)) {
+			return $list[$instance];
+		} else {
+			return $list;
+		}
+	}
+
+	public function CBPFWTabs()
+	{
+		return '
+		<script>
+		/**
+		* cbpFWTabs.js v1.0.0
+		* http://www.codrops.com
+		*
+		* Licensed under the MIT license.
+		* http://www.opensource.org/licenses/mit-license.php
+		*
+		* Copyright 2014, Codrops
+		* http://www.codrops.com
+		*/
+		;( function( window ) {
+			\'use strict\';
+		
+			function extend( a, b ) {
+				for( var key in b ) {
+					if( b.hasOwnProperty( key ) ) {
+						a[key] = b[key];
+					}
+				}
+				return a;
+			}
+		
+			function CBPFWTabs( el, options ) {
+				this.el = el;
+				this.options = extend( {}, this.options );
+				extend( this.options, options );
+				this._init();
+			}
+		
+			CBPFWTabs.prototype.options = {
+				start : 0
+			};
+		
+			CBPFWTabs.prototype._init = function() {
+				// tabs elems
+				this.tabs = [].slice.call( this.el.querySelectorAll( \'nav > ul > li\' ) );
+				// content items
+				this.items = [].slice.call( this.el.querySelectorAll( \'.content-wrap > section\' ) );
+				// current index
+				this.current = -1;
+				// show current content item
+				try{
+					if(this.tabs[0].innerHTML.indexOf(\'#settings\') >= 0){
+						this._show(' . $this->config['defaultSettingsTab'] . ');
+						let tabId = $(this.items[' . $this->config['defaultSettingsTab'] . ']).attr("id") + "-anchor";
+						$("#" + tabId).click();
+						$("#" + tabId + " a").click();
+					}else{
+						this._show();
+					}
+				}catch{
+					this._show();
+				}
+				// init events
+				this._initEvents();
+			};
+		
+			CBPFWTabs.prototype._initEvents = function() {
+				var self = this;
+				this.tabs.forEach( function( tab, idx ) {
+					tab.addEventListener( \'click\', function( ev ) {
+						ev.preventDefault();
+						self._show( idx );
+					} );
+				} );
+			};
+		
+			CBPFWTabs.prototype._show = function( idx ) {
+				if( this.current >= 0 ) {
+					this.tabs[ this.current ].className = this.items[ this.current ].className = \'\';
+				}
+				// change current
+				this.current = idx != undefined ? idx : this.options.start >= 0 && this.options.start < this.items.length ? this.options.start : 0;
+				this.tabs[ this.current ].className = \'tab-current\';
+				this.items[ this.current ].className = \'content-current\';
+			};
+		
+			// add to global namespace
+			window.CBPFWTabs = CBPFWTabs;
+		
+		})( window );
+		</script>
+		';
+	}
+
 	public function socksHeadingHTML($app)
 	{
 		return '
 		<h3 lang="en">' . ucwords($app) . ' SOCKS API Connection</h3>
 		<p>Using this feature allows you to access the API without having to reverse proxy it.  Just access it from: </p>
-		<code>' . $this->getServerPath() . 'api/v2/socks/' . $app . '/</code>
+		<code class="elip hidden-xs">' . $this->getServerPath() . 'api/v2/socks/' . $app . '/</code>
 		<p>If you are using multiple URL\'s (using the csv method) you will have to use the url like these: </p>
-		<code>' . $this->getServerPath() . 'api/v2/multiple/socks/' . $app . '/1</code>
+		<code class="elip hidden-xs">' . $this->getServerPath() . 'api/v2/multiple/socks/' . $app . '/1</code>
 		<br/>
-		<code>' . $this->getServerPath() . 'api/v2/multiple/socks/' . $app . '/2</code>
+		<code class="elip hidden-xs">' . $this->getServerPath() . 'api/v2/multiple/socks/' . $app . '/2</code>
 		';
 	}
-	
-	public function socks($url, $enabled, $auth, $requestObject, $header = null, $multiple = null)
+
+	public function socksListing($app = null)
 	{
+		switch ($app) {
+			case 'sonarr':
+				$appDetails = [
+					'url' => 'sonarrURL',
+					'enabled' => 'sonarrSocksEnabled',
+					'auth' => 'sonarrSocksAuth',
+					'header' => 'X-Api-Key'
+				];
+				break;
+			case 'radarr':
+				$appDetails = [
+					'url' => 'radarrURL',
+					'enabled' => 'radarrSocksEnabled',
+					'auth' => 'radarrSocksAuth',
+					'header' => 'X-Api-Key'
+				];
+				break;
+			case 'lidarr':
+				$appDetails = [
+					'url' => 'lidarrURL',
+					'enabled' => 'lidarrSocksEnabled',
+					'auth' => 'lidarrSocksAuth',
+					'header' => 'X-Api-Key'
+				];
+				break;
+			case 'sabnzbd':
+				$appDetails = [
+					'url' => 'sabnzbdURL',
+					'enabled' => 'sabnzbdSocksEnabled',
+					'auth' => 'sabnzbdSocksAuth',
+					'header' => null
+				];
+				break;
+			case 'nzbget':
+				$appDetails = [
+					'url' => 'nzbgetURL',
+					'enabled' => 'nzbgetSocksEnabled',
+					'auth' => 'nzbgetSocksAuth',
+					'header' => 'Authorization'
+				];
+				break;
+			case 'tautulli':
+				$appDetails = [
+					'url' => 'tautulliURL',
+					'enabled' => 'tautulliSocksEnabled',
+					'auth' => 'tautulliSocksAuth',
+					'header' => null
+				];
+				break;
+			case 'qbittorrent':
+				$appDetails = [
+					'url' => 'qBittorrentURL',
+					'enabled' => 'qBittorrentSocksEnabled',
+					'auth' => 'qBittorrentSocksAuth',
+					'header' => null
+				];
+				break;
+			default:
+				$appDetails = null;
+		}
+		return $appDetails;
+	}
+
+	public function socks($appDetails, $requestObject, $multiple = null)
+	{
+		$url = $appDetails['url'];
+		$enabled = $appDetails['enabled'];
+		$auth = $appDetails['auth'];
+		$header = $appDetails['header'];
 		$error = false;
 		if (!$this->config[$enabled]) {
 			$error = true;
@@ -6080,42 +7816,51 @@ class Organizr
 				$this->setAPIResponse('error', 'Multiple endpoint accessed but multiple URLs not found in field, please use /api/v2/socks endpoint', 409);
 			}
 		}
-		if (!$error) {
-			if ($multiple) {
-				$instance = $multiple - 1;
-				$pre = explode('/api/v2/multiple/socks/', $requestObject->getUri()->getPath());
-				$pre[1] = $this->replace_first('/' . $multiple . '/', '/', $pre[1]);
-				// sent url twice since we arent using tokens
-				$list = $this->csvHomepageUrlToken($this->config[$url], $this->config[$url]);
-				$appURL = $list[$instance]['url'];
-			} else {
-				$pre = explode('/api/v2/socks/', $requestObject->getUri()->getPath());
-				$appURL = $this->config[$url];
+
+		if ($error) {
+			return null;
+		}
+
+		if ($multiple) {
+			$instance = $multiple - 1;
+			$pre = explode('/api/v2/multiple/socks/', $requestObject->getUri()->getPath());
+			$pre[1] = $this->replace_first('/' . $multiple . '/', '/', $pre[1]);
+			// sent url twice since we arent using tokens
+			$list = $this->csvHomepageUrlToken($this->config[$url], $this->config[$url]);
+			$appURL = $list[$instance]['url'];
+		} else {
+			$pre = explode('/api/v2/socks/', $requestObject->getUri()->getPath());
+			$appURL = $this->config[$url];
+		}
+		$endpoint = explode('/', $pre[1]);
+		$new = urldecode(preg_replace('/' . $endpoint[0] . '/', '', $pre[1], 1));
+		$getParams = ($_GET) ? '?' . http_build_query($_GET) : '';
+		$url = $this->qualifyURL($appURL) . $new . $getParams;
+		$url = $this->cleanPath($url);
+		$options = ($this->localURL($appURL)) ? ['verify' => false, 'timeout' => 120] : ['timeout' => 120];
+		$headers = [];
+		$apiData = $this->apiData($requestObject, false);
+		if ($header) {
+			if ($requestObject->hasHeader($header)) {
+				$headerKey = $requestObject->getHeaderLine($header);
+				$headers[$header] = $headerKey;
 			}
-			$endpoint = explode('/', $pre[1]);
-			$new = urldecode(preg_replace('/' . $endpoint[0] . '/', '', $pre[1], 1));
-			$getParams = ($_GET) ? '?' . http_build_query($_GET) : '';
-			$url = $this->qualifyURL($appURL) . $new . $getParams;
-			$url = $this->cleanPath($url);
-			$options = ($this->localURL($appURL)) ? array('verify' => false, 'timeout' => 120) : array('timeout' => 120);
-			$headers = [];
-			$apiData = $this->json_validator($this->apiData($requestObject)) ? json_encode($this->apiData($requestObject)) : $this->apiData($requestObject);
-			if ($header) {
-				if ($requestObject->hasHeader($header)) {
-					$headerKey = $requestObject->getHeaderLine($header);
-					$headers[$header] = $headerKey;
-				}
-			}
-			$debugInformation = [
-				'type' => $requestObject->getMethod(),
-				'headerType' => $requestObject->getHeaderLine('Content-Type'),
-				'header' => $header,
-				'headers' => $headers,
-				'url' => $url,
-				'options' => $options,
-				'data' => $apiData
-			];
-			//$this->debug(json_encode($debugInformation));
+		}
+		if ($requestObject->hasHeader('Content-Type')) {
+			$headerKey = $requestObject->getHeaderLine('Content-Type');
+			$headers['Content-Type'] = $headerKey;
+		}
+		$debugInformation = [
+			'type' => $requestObject->getMethod(),
+			'headerType' => $requestObject->getHeaderLine('Content-Type'),
+			'header' => $header,
+			'headers' => $headers,
+			'url' => $url,
+			'options' => $options,
+			'data' => $apiData,
+		];
+		$this->setLoggerChannel('Socks')->debug('Sending Socks request', $debugInformation);
+		try {
 			switch ($requestObject->getMethod()) {
 				case 'GET':
 					$call = Requests::get($url, $headers, $options);
@@ -6132,12 +7877,28 @@ class Organizr
 				default:
 					$call = Requests::get($url, $headers, $options);
 			}
+			if ($this->config['socksDebug']) {
+				if ($this->json_validator($call->body)) {
+					$logData = json_decode($call->body, true);
+					$size = (!is_numeric($this->config['maxSocksDebugSize']) || $this->config['maxSocksDebugSize'] == 0) ? 1 : $this->config['maxSocksDebugSize'];
+					if (count($logData) > $size) {
+						$logData = 'Count too large to output';
+					}
+				} else {
+					$logData = $call->body;
+				}
+			} else {
+				$logData = 'Debug not enabled';
+			}
+			$this->setLoggerChannel('Socks')->debug('Socks Response', ['body' => $logData, 'debug' => $debugInformation]);
 			return $call->body;
-		} else {
+		} catch (Requests_Exception $e) {
+			$this->setResponse(500, $e->getMessage());
+			$this->setLoggerChannel('Socks')->critical($e, $debugInformation);
 			return null;
 		}
 	}
-	
+
 	public function getPlexServers()
 	{
 		if ($this->config['plexToken'] == '') {
@@ -6153,14 +7914,23 @@ class Organizr
 			'X-Plex-Client-Identifier' => '01010101-10101010',
 			'X-Plex-Token' => $this->config['plexToken'],
 		];
-		$response = Requests::get($url, $headers, $options);
-		libxml_use_internal_errors(true);
-		if ($response->success) {
-			$items = array();
-			$plex = simplexml_load_string($response->body);
-			foreach ($plex as $server) {
-				if ($ownedOnly) {
-					if ($server['owned'] == 1) {
+		try {
+			$response = Requests::get($url, $headers, $options);
+			libxml_use_internal_errors(true);
+			if ($response->success) {
+				$items = array();
+				$plex = simplexml_load_string($response->body);
+				foreach ($plex as $server) {
+					if ($ownedOnly) {
+						if ($server['owned'] == 1) {
+							$items[] = array(
+								'name' => (string)$server['name'],
+								'address' => (string)$server['address'],
+								'machineIdentifier' => (string)$server['machineIdentifier'],
+								'owned' => (float)$server['owned'],
+							);
+						}
+					} else {
 						$items[] = array(
 							'name' => (string)$server['name'],
 							'address' => (string)$server['address'],
@@ -6168,22 +7938,22 @@ class Organizr
 							'owned' => (float)$server['owned'],
 						);
 					}
-				} else {
-					$items[] = array(
-						'name' => (string)$server['name'],
-						'address' => (string)$server['address'],
-						'machineIdentifier' => (string)$server['machineIdentifier'],
-						'owned' => (float)$server['owned'],
-					);
 				}
-				
+				$this->setResponse(200, null, $items);
+				return $items;
+			} else {
+				$message = $this->testAndFormatString($response->body);
+				$this->setResponse(500, 'Plex Error occurred', $message['data']);
+				$this->setLoggerChannel('Plex Connection')->warning('Plex Error', $message);
+				return $message;
 			}
-			$this->setAPIResponse('success', null, 200, $items);
-			return $items;
+		} catch (Requests_Exception $e) {
+			$this->setLoggerChannel('Plex Connection')->error($e);
+			$this->setResponse(500, $e->getMessage());
+			return false;
 		}
-		
 	}
-	
+
 	public function getIcons()
 	{
 		$term = $_GET['search'] ?? null;
@@ -6198,7 +7968,11 @@ class Organizr
 		$iconListing = json_decode($allIcons, true);
 		foreach ($iconListing as $setKey => $set) {
 			foreach ($set['children'] as $k => $v) {
-				if (stripos($v['text'], $term) !== false || !$term) {
+				if ($term) {
+					if (stripos($v['text'], $term) !== false) {
+						$goodIcons['results'][] = $v;
+					}
+				} else {
 					$goodIcons['results'][] = $v;
 				}
 			}
@@ -6209,14 +7983,150 @@ class Organizr
 		$goodIcons['pagination']['more'] = $page < (ceil($total / $limit));
 		return $goodIcons;
 	}
-	
+
+	public function getJournalMode()
+	{
+		$response = [
+			array(
+				'function' => 'fetch',
+				'query' => 'PRAGMA journal_mode',
+			),
+		];
+		$query = $this->processQueries($response);
+		if ($query) {
+			if ($query['journal_mode']) {
+				$this->setResponse(200, null, $query);
+			} else {
+				$this->setResponse(500, 'Error getting Journal Mode');
+			}
+		} else {
+			$this->setResponse(404, 'Journal Mode not found');
+		}
+		return $query;
+	}
+
+	public function setJournalMode($option = 'WAL')
+	{
+		$option = strtoupper($option);
+		switch ($option) {
+			case 'WAL':
+			case 'DELETE':
+				break;
+			default:
+				return false;
+		}
+		$response = [
+			array(
+				'function' => 'fetch',
+				'query' => 'PRAGMA journal_mode = \'' . $option . '\';',
+			),
+		];
+		$query = $this->processQueries($response);
+		if ($query) {
+			if ($query['journal_mode']) {
+				$this->setResponse(200, 'Journal Mode updated to: ' . $option, $query);
+			} else {
+				$this->setResponse(500, 'Error getting Journal Mode');
+			}
+		} else {
+			$this->setResponse(404, 'Journal Mode not found');
+		}
+		return $query;
+	}
+
+	public function testCronSchedule($schedule = null)
+	{
+		if (is_array($schedule)) {
+			$schedule = str_replace('_', ' ', array_keys($schedule)[0]);
+		}
+		if (!$schedule) {
+			$this->setResponse(409, 'Schedule was not supplied');
+			return false;
+		}
+		try {
+			$schedule = new Cron\CronExpression($schedule);
+			$this->setResponse(200, 'Schedule was validated');
+			return true;
+		} catch (InvalidArgumentException $e) {
+			$this->setResponse(500, $e->getMessage());
+			return false;
+		}
+	}
+
+	public function testFolder($folder = null)
+	{
+		$folder = $folder['folder'] ?? null;
+		if (!$folder) {
+			$this->setResponse(409, 'Folder was not supplied');
+			return false;
+		}
+		$testFolder = $this->makeDir($folder);
+		if ($testFolder) {
+			$this->setResponse(200, 'Folder approved for logs');
+			return true;
+		} else {
+			$this->setResponse(409, 'Folder path is not valid or permissions insufficient');
+			return false;
+		}
+	}
+
+	public function replaceStringInDatabase($string)
+	{
+		$databaseStringList = [
+			'AUTOINCREMENT' => [
+				'sqlite3' => 'AUTOINCREMENT',
+				'mysqli' => 'AUTO_INCREMENT',
+				'postgre' => 'AUTOINCREMENT'
+			],
+			'COLLATE NOCASE' => [
+				'sqlite3' => 'COLLATE NOCASE',
+				'mysqli' => '',
+				'postgre' => ''
+			],
+			'INTEGER PRIMARY KEY AUTOINCREMENT' => [
+				'sqlite3' => 'INTEGER PRIMARY KEY AUTOINCREMENT',
+				'mysqli' => 'INTEGER PRIMARY KEY AUTOINCREMENT',
+				'postgre' => 'SERIAL PRIMARY KEY'
+			],
+			'DATETIME' => [
+				'sqlite3' => 'DATETIME',
+				'mysqli' => 'DATETIME',
+				'postgre' => 'TIMESTAMP'
+			],
+		];
+		if (gettype($string) == 'string') {
+			foreach ($databaseStringList as $item => $value) {
+				if (stripos($string, $item) !== false) {
+					$string = str_ireplace($item, $databaseStringList[$item][$this->config['driver']], $string);
+				}
+			}
+		}
+		return $string;
+	}
+
+	public function cleanDatabaseQuery($query)
+	{
+		if (is_array($query)) {
+			foreach ($query as $key => $value) {
+				$query[$key] = $this->cleanDatabaseQuery($value);
+			}
+			return $query;
+		} else {
+			return $this->replaceStringInDatabase($query);
+		}
+	}
+
 	protected function processQueries(array $request, $migration = false)
 	{
 		$results = array();
 		$firstKey = '';
-		try {
-			foreach ($request as $k => $v) {
-				
+		if ($this->config['includeDatabaseQueriesInDebug']) {
+			$this->setLoggerChannel('Database');
+			$this->logger->debug('Query to database', $request);
+		}
+		foreach ($request as $k => $v) {
+			try {
+				$v['query'] = $this->cleanDatabaseQuery($v['query']);
 				$query = ($migration) ? $this->otherDb->query($v['query']) : $this->db->query($v['query']);
 				$keyName = (isset($v['key'])) ? $v['key'] : $k;
 				$firstKey = (isset($v['key']) && $k == 0) ? $v['key'] : $k;
@@ -6246,12 +8156,16 @@ class Organizr
 					default:
 						return false;
 				}
+			} catch (Exception $e) {
+				$this->setLoggerChannel('Database');
+				$this->logger->critical($e, $v['query']);
+				return false;
 			}
-			
-		} catch (Exception $e) {
-			return $e;
+		}
+		if ($this->config['includeDatabaseQueriesInDebug']) {
+			$this->logger->debug('Results from database', $results);
 		}
 		return count($request) > 1 ? $results : $results[$firstKey];
 	}
-	
+
 }

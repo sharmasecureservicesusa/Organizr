@@ -8,8 +8,8 @@ trait HomepageConnectFunctions
 		$list = array();
 		$urlList = explode(',', $url);
 		$tokenList = explode(',', $token);
-		if (count($urlList) == count($tokenList)) {
-			foreach ($urlList as $key => $value) {
+		foreach ($urlList as $key => $value) {
+			if (isset($tokenList[$key])) {
 				$list[$key] = array(
 					'url' => $this->qualifyURL($value),
 					'token' => $tokenList[$key]
@@ -18,7 +18,7 @@ trait HomepageConnectFunctions
 		}
 		return $list;
 	}
-	
+
 	public function streamType($value)
 	{
 		if ($value == "transcode" || $value == "Transcode") {
@@ -31,26 +31,25 @@ trait HomepageConnectFunctions
 			return "Direct Play";
 		}
 	}
-	
+
 	public function getCacheImageSize($type)
 	{
 		switch ($type) {
 			case 'height':
 			case 'h':
-				return 300 * $this->config['cacheImageSize'];
+				return round(300 * $this->config['cacheImageSize']);
 			case 'width':
 			case 'w':
-				return 200 * $this->config['cacheImageSize'];
+				return round(200 * $this->config['cacheImageSize']);
 			case 'nowPlayingHeight':
 			case 'nph':
-				return 675 * $this->config['cacheImageSize'];
+				return round(675 * $this->config['cacheImageSize']);
 			case 'nowPlayingWidth':
 			case 'npw':
-				return 1200 * $this->config['cacheImageSize'];
-			
+				return round(1200 * $this->config['cacheImageSize']);
 		}
 	}
-	
+
 	public function ombiImport($type = null)
 	{
 		if (!empty($this->config['ombiURL']) && !empty($this->config['ombiToken']) && !empty($type)) {
@@ -59,7 +58,7 @@ trait HomepageConnectFunctions
 				$headers = array(
 					"Accept" => "application/json",
 					"Content-Type" => "application/json",
-					"Apikey" => $GLOBALS['ombiToken']
+					"Apikey" => $this->config['ombiToken']
 				);
 				$options = ($this->localURL($url)) ? array('verify' => false) : array();
 				switch ($type) {
@@ -77,14 +76,14 @@ trait HomepageConnectFunctions
 						break;
 				}
 				if ($response->success) {
-					$this->writeLog('success', 'OMBI Connect Function - Ran User Import', 'SYSTEM');
+					$this->setLoggerChannel('Ombi')->info('Ran User Import');
 					return true;
 				} else {
-					$this->writeLog('error', 'OMBI Connect Function - Error: Connection Unsuccessful', 'SYSTEM');
+					$this->setLoggerChannel('Ombi')->warning('Unsuccessful connection');
 					return false;
 				}
 			} catch (Requests_Exception $e) {
-				$this->writeLog('error', 'OMBI Connect Function - Error: ' . $e->getMessage(), 'SYSTEM');
+				$this->setLoggerChannel('Ombi')->error($e);
 				return false;
 			}
 		}

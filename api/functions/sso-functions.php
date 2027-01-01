@@ -5,9 +5,10 @@ trait SSOFunctions
 	public function ssoCookies()
 	{
 		$cookies = array(
-			'myPlexAccessToken' => isset($_COOKIE['mpt']) ? $_COOKIE['mpt'] : false,
-			'id_token' => isset($_COOKIE['Auth']) ? $_COOKIE['Auth'] : false,
-			'jellyfin_credentials' => isset($_COOKIE['jellyfin_credentials']) ? $_COOKIE['jellyfin_credentials'] : false,
+			'myPlexAccessToken' => $_COOKIE['mpt'] ?? false,
+			'id_token' => $_COOKIE['Auth'] ?? false,
+			'jellyfin_credentials' => $_COOKIE['jellyfin_credentials'] ?? false,
+			'komga_token' => $_COOKIE['komga_token'] ?? false
 		);
 		// Jellyfin cookie
 		foreach (array_keys($_COOKIE) as $k => $v) {
@@ -20,63 +21,181 @@ trait SSOFunctions
 		}
 		return $cookies;
 	}
-	
+
+	public function getSSOList($enabledOnly = false)
+	{
+		$searchTerm = 'sso';
+		$list = array_filter($this->config, function ($k) use ($searchTerm) {
+			return stripos($k, $searchTerm) !== false;
+		}, ARRAY_FILTER_USE_KEY);
+		foreach ($list as $key => $sso) {
+			if (stripos(substr($key, 0, 3), $searchTerm) === false) {
+				unset($list[$key]);
+				continue;
+			}
+			if (gettype($sso) !== 'boolean') {
+				unset($list[$key]);
+			}
+			if ($enabledOnly) {
+				if (!$sso) {
+					unset($list[$key]);
+				}
+			}
+		}
+		return $list;
+	}
+
+	public function getSSOEnabledCount()
+	{
+		$count = count($this->getSSOList(true));
+		return ($count <= 0) ? 1 : $count;
+	}
+
+	public function getSSOTimeout()
+	{
+		return (60000 / $this->getSSOEnabledCount());
+	}
+
 	public function getSSOUserFor($app, $userobj)
 	{
 		$map = array(
 			'jellyfin' => 'username',
 			'ombi' => 'username',
-			'overseerr' => 'username',
+			'overseerr' => 'email',
 			'tautulli' => 'username',
-			'petio' => 'username'
+			'petio' => 'username',
+			'komga' => 'email'
 		);
 		return (gettype($userobj) == 'string') ? $userobj : $userobj[$map[$app]];
 	}
-	
+
 	public function ssoCheck($userobj, $password, $token = null)
 	{
+		$this->setCurrentUser(false);
+		$this->setLoggerChannel('Authentication', $this->user['username']);
+		$this->logger->debug('Starting SSO check function');
 		if ($this->config['ssoPlex'] && $token) {
+			$this->logger->debug('Setting Plex SSO cookie');
 			$this->coookie('set', 'mpt', $token, $this->config['rememberMeDays'], false);
 		}
 		if ($this->config['ssoOmbi']) {
+			$this->logger->debug('Starting Ombi SSO check function');
 			$fallback = ($this->config['ombiFallbackUser'] !== '' && $this->config['ombiFallbackPassword'] !== '');
 			$ombiToken = $this->getOmbiToken($this->getSSOUserFor('ombi', $userobj), $password, $token, $fallback);
 			if ($ombiToken) {
+				$this->logger->debug('Setting Ombi SSO cookie');
 				$this->coookie('set', 'Auth', $ombiToken, $this->config['rememberMeDays'], false);
+			} else {
+				$this->logger->debug('No Ombi token received from backend');
 			}
 		}
-		if ($this->config['ssoTautulli']) {
+		if ($this->config['ssoTautulli'] && $this->qualifyRequest($this->config['ssoTautulliAuth'])) {
+			$this->logger->debug('Starting Tautulli SSO check function');
 			$tautulliToken = $this->getTautulliToken($this->getSSOUserFor('tautulli', $userobj), $password, $token);
 			if ($tautulliToken) {
 				foreach ($tautulliToken as $key => $value) {
+					$this->logger->debug('Setting Tautulli SSO cookie');
 					$this->coookie('set', 'tautulli_token_' . $value['uuid'], $value['token'], $this->config['rememberMeDays'], true, $value['path']);
 				}
+			} else {
+				$this->logger->debug('No Tautulli token received from backend');
 			}
 		}
 		if ($this->config['ssoJellyfin']) {
+			$this->logger->debug('Starting Jellyfin SSO check function');
 			$jellyfinToken = $this->getJellyfinToken($this->getSSOUserFor('jellyfin', $userobj), $password);
 			if ($jellyfinToken) {
 				foreach ($jellyfinToken as $k => $v) {
+					$this->logger->debug('Setting Jellyfin SSO cookie');
 					$this->coookie('set', $k, $v, $this->config['rememberMeDays'], false);
 				}
+			} else {
+				$this->logger->debug('No Jellyfin token received from backend');
 			}
 		}
 		if ($this->config['ssoOverseerr']) {
-			$overseerrToken = $this->getOverseerrToken($this->getSSOUserFor('overseerr', $userobj), $password, $token);
+			$this->logger->debug('Starting Overseerr SSO check function');
+			$fallback = ($this->config['overseerrFallbackUser'] !== '' && $this->config['overseerrFallbackPassword'] !== '');
+			$overseerrToken = $this->getOverseerrToken($this->getSSOUserFor('overseerr', $userobj), $password, $token, $fallback);
 			if ($overseerrToken) {
+				$this->logger->debug('Setting Overseerr SSO cookie');
 				$this->coookie('set', 'connect.sid', $overseerrToken, $this->config['rememberMeDays'], false);
+			} else {
+				$this->logger->debug('No Overseerr token received from backend');
 			}
 		}
 		if ($this->config['ssoPetio']) {
+			$this->logger->debug('Starting Petio SSO check function');
 			$fallback = ($this->config['petioFallbackUser'] !== '' && $this->config['petioFallbackPassword'] !== '');
 			$petioToken = $this->getPetioToken($this->getSSOUserFor('petio', $userobj), $password, $token, $fallback);
 			if ($petioToken) {
+				$this->logger->debug('Setting Petio SSO cookie');
 				$this->coookie('set', 'petio_jwt', $petioToken, $this->config['rememberMeDays'], false);
+			} else {
+				$this->logger->debug('No Petio token received from backend');
+			}
+		}
+		if ($this->config['ssoKomga'] && $this->qualifyRequest($this->config['ssoKomgaAuth'])) {
+			$this->logger->debug('Starting Komga SSO check function');
+			$fallback = ($this->config['komgaFallbackUser'] !== '' && $this->config['komgaFallbackPassword'] !== '');
+			$komga = $this->getKomgaToken($this->getSSOUserFor('komga', $userobj), $password, $fallback);
+			if ($komga) {
+				$this->logger->debug('Setting Komga SSO cookie');
+				$this->coookie('set', 'komga_token', $komga, $this->config['rememberMeDays'], false);
+			} else {
+				$this->logger->debug('No Komga token received from backend');
 			}
 		}
 		return true;
 	}
-	
+
+	public function getKomgaToken($email, $password, $fallback = false)
+	{
+		$token = null;
+		$useMaster = false;
+		try {
+			if ($password) {
+				if ($password == '') {
+					$useMaster = true;
+				}
+			} else {
+				$useMaster = true;
+			}
+			if ($useMaster) {
+				if ($this->config['komgaSSOMasterPassword'] !== '') {
+					$password = $this->decrypt($this->config['komgaSSOMasterPassword']);
+				}
+			}
+			$credentials = array('auth' => new Requests_Auth_Digest(array($email, $password)));
+			$url = $this->qualifyURL($this->config['komgaURL']);
+			$options = $this->requestOptions($url, $this->getSSOTimeout(), true, false, $credentials);
+			$response = Requests::get($url . '/api/v2/users/me', ['X-Auth-Token' => 'organizrSSO'], $options);
+			if ($response->success) {
+				if ($response->headers['x-auth-token']) {
+					$this->setLoggerChannel('Komga')->info('Grabbed token');
+					$token = $response->headers['x-auth-token'];
+				} else {
+					$this->setLoggerChannel('Komga')->warning('Komga did not return Token');
+				}
+			} else {
+				if ($fallback) {
+					$this->setLoggerChannel('Komga')->warning('Komga did not return Token - Will retry using fallback credentials');
+				} else {
+					$this->setLoggerChannel('Komga')->warning('Komga did not return Token');
+				}
+			}
+		} catch (Requests_Exception $e) {
+			$this->setLoggerChannel('Komga')->error($e);
+		}
+		if ($token) {
+			return $token;
+		} elseif ($fallback) {
+			return $this->getKomgaToken($this->config['komgaFallbackUser'], $this->decrypt($this->config['komgaFallbackPassword']), false);
+		} else {
+			return false;
+		}
+	}
+
 	public function getJellyfinToken($username, $password)
 	{
 		$token = null;
@@ -86,31 +205,32 @@ trait SSOFunctions
 			$headers = array(
 				'X-Emby-Authorization' => 'MediaBrowser Client="Organizr Jellyfin Tab", Device="Organizr_PHP", DeviceId="Organizr_SSO", Version="1.0"',
 				"Accept" => "application/json",
-				"Content-Type" => "application/json"
+				"Content-Type" => "application/json",
+				"X-Forwarded-For" => $this->userIP()
 			);
 			$data = array(
 				"Username" => $username,
 				"Pw" => $password
 			);
 			$endpoint = '/Users/authenticatebyname';
-			$options = $this->requestOptions($url, false, 60);
+			$options = $this->requestOptions($url, $this->getSSOTimeout());
 			$response = Requests::post($url . $endpoint, $headers, json_encode($data), $options);
 			if ($response->success) {
 				$token = json_decode($response->body, true);
-				$this->writeLog('success', 'Jellyfin Token Function - Grabbed token.', $username);
+				$this->setLoggerChannel('JellyFin')->info('Grabbed token');
 				$key = 'user-' . $token['User']['Id'] . '-' . $token['ServerId'];
 				$jellyfin[$key] = json_encode($token['User']);
 				$jellyfin['jellyfin_credentials'] = '{"Servers":[{"ManualAddress":"' . $ssoUrl . '","Id":"' . $token['ServerId'] . '","UserId":"' . $token['User']['Id'] . '","AccessToken":"' . $token['AccessToken'] . '"}]}';
 				return $jellyfin;
 			} else {
-				$this->writeLog('error', 'Jellyfin Token Function - Jellyfin did not return Token', $username);
+				$this->setLoggerChannel('JellyFin')->warning('JellyFin did not return Token');
 			}
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Jellyfin Token Function - Error: ' . $e->getMessage(), $username);
+			$this->setLoggerChannel('Jellyfin')->error($e);
 		}
 		return false;
 	}
-	
+
 	public function getOmbiToken($username, $password, $oAuthToken = null, $fallback = false)
 	{
 		$token = null;
@@ -118,7 +238,8 @@ trait SSOFunctions
 			$url = $this->qualifyURL($this->config['ombiURL']);
 			$headers = array(
 				"Accept" => "application/json",
-				"Content-Type" => "application/json"
+				"Content-Type" => "application/json",
+				"X-Forwarded-For" => $this->userIP()
 			);
 			$data = array(
 				"username" => ($oAuthToken ? "" : $username),
@@ -127,20 +248,20 @@ trait SSOFunctions
 				"plexToken" => $oAuthToken
 			);
 			$endpoint = ($oAuthToken) ? '/api/v1/Token/plextoken' : '/api/v1/Token';
-			$options = $this->requestOptions($url, false, 60);
+			$options = $this->requestOptions($url, $this->getSSOTimeout());
 			$response = Requests::post($url . $endpoint, $headers, json_encode($data), $options);
 			if ($response->success) {
 				$token = json_decode($response->body, true)['access_token'];
-				$this->writeLog('success', 'Ombi Token Function - Grabbed token.', $username);
+				$this->setLoggerChannel('Ombi')->info('Grabbed token');
 			} else {
 				if ($fallback) {
-					$this->writeLog('error', 'Ombi Token Function - Ombi did not return Token - Will retry using fallback credentials', $username);
+					$this->setLoggerChannel('Ombi')->warning('Ombi did not return Token - Will retry using fallback credentials');
 				} else {
-					$this->writeLog('error', 'Ombi Token Function - Ombi did not return Token', $username);
+					$this->setLoggerChannel('Ombi')->warning('Ombi did not return Token');
 				}
 			}
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Ombi Token Function - Error: ' . $e->getMessage(), $username);
+			$this->setLoggerChannel('Ombi')->error($e);
 		}
 		if ($token) {
 			return $token;
@@ -150,7 +271,7 @@ trait SSOFunctions
 			return false;
 		}
 	}
-	
+
 	public function getTautulliToken($username, $password, $plexToken = null)
 	{
 		$token = null;
@@ -162,7 +283,8 @@ trait SSOFunctions
 					$headers = array(
 						"Accept" => "application/json",
 						"Content-Type" => "application/x-www-form-urlencoded",
-						"User-Agent" => isset($_SERVER ['HTTP_USER_AGENT']) ? $_SERVER ['HTTP_USER_AGENT'] : null
+						"User-Agent" => $_SERVER ['HTTP_USER_AGENT'] ?? null,
+						"X-Forwarded-For" => $this->userIP()
 					);
 					$data = array(
 						"username" => ($plexToken ? "" : $username),
@@ -170,7 +292,7 @@ trait SSOFunctions
 						"token" => $plexToken,
 						"remember_me" => 1,
 					);
-					$options = $this->requestOptions($url, false, 60);
+					$options = $this->requestOptions($url, $this->getSSOTimeout());
 					$response = Requests::post($url . '/auth/signin', $headers, $data, $options);
 					if ($response->success) {
 						$qualifiedURL = $this->qualifyURL($url, true);
@@ -178,47 +300,48 @@ trait SSOFunctions
 						$token[$key]['token'] = json_decode($response->body, true)['token'];
 						$token[$key]['uuid'] = json_decode($response->body, true)['uuid'];
 						$token[$key]['path'] = $path;
-						$this->writeLog('success', 'Tautulli Token Function - Grabbed token from: ' . $url, $username);
+						$this->setLoggerChannel('Tautulli')->info('Grabbed token from: ' . $url);
 					} else {
-						$this->writeLog('error', 'Tautulli Token Function - Error on URL: ' . $url, $username);
+						$this->setLoggerChannel('Tautulli')->warning('Error on URL: ' . $url);
 					}
 				} catch (Requests_Exception $e) {
-					$this->writeLog('error', 'Tautulli Token Function - Error: [' . $url . ']' . $e->getMessage(), $username);
+					$this->setLoggerChannel('Tautulli')->error($e);
 				}
 			}
 		}
 		return ($token) ? $token : false;
 	}
-	
-	public function getOverseerrToken($username, $password, $oAuthToken = null, $fallback = false)
+
+	public function getOverseerrToken($email, $password, $oAuthToken = null, $fallback = false)
 	{
 		$token = null;
 		try {
 			$url = $this->qualifyURL($this->config['overseerrURL']);
 			$headers = array(
-				"Content-Type" => "application/json"
+				"Content-Type" => "application/json",
+				"X-Forwarded-For" => $this->userIP()
 			);
 			$data = array(
-				//"username" => ($oAuthToken ? "" : $username), // not needed yet
-				//"password" => ($oAuthToken ? "" : $password), // not needed yet
+				"email" => ($oAuthToken ? "" : $email), // not needed yet
+				"password" => ($oAuthToken ? "" : $password), // not needed yet
 				"authToken" => $oAuthToken
 			);
-			$endpoint = '/api/v1/auth/plex';
-			$options = $this->requestOptions($url, false, 60);
+			$endpoint = ($oAuthToken ? '/api/v1/auth/plex' : '/api/v1/auth/local');
+			$options = $this->requestOptions($url, $this->getSSOTimeout());
 			$response = Requests::post($url . $endpoint, $headers, json_encode($data), $options);
 			if ($response->success) {
 				$user = json_decode($response->body, true); // not really needed yet
 				$token = $response->cookies['connect.sid']->value;
-				$this->writeLog('success', 'Overseerr Token Function - Grabbed token', $user['plexUsername']);
+				$this->setLoggerChannel('Overseerr')->info('Grabbed token');
 			} else {
 				if ($fallback) {
-					$this->writeLog('error', 'Overseerr Token Function - Overseerr did not return Token - Will retry using fallback credentials', $username);
+					$this->setLoggerChannel('Overseerr')->warning('Overseerr did not return Token - Will retry using fallback credentials');
 				} else {
-					$this->writeLog('error', 'Overseerr Token Function - Overseerr did not return Token', $username);
+					$this->setLoggerChannel('Overseerr')->warning('Overseerr did not return Token');
 				}
 			}
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Overseerr Token Function - Error: ' . $e->getMessage(), $username);
+			$this->setLoggerChannel('Overseerr')->error($e);
 		}
 		if ($token) {
 			return urldecode($token);
@@ -228,14 +351,15 @@ trait SSOFunctions
 			return false;
 		}
 	}
-	
+
 	public function getPetioToken($username, $password, $oAuthToken = null, $fallback = false)
 	{
 		$token = null;
 		try {
 			$url = $this->qualifyURL($this->config['petioURL']);
 			$headers = array(
-				"Content-Type" => "application/json"
+				"Content-Type" => "application/json",
+				"X-Forwarded-For" => $this->userIP()
 			);
 			$data = array(
 				'user' => [
@@ -247,21 +371,21 @@ trait SSOFunctions
 				'token' => $oAuthToken
 			);
 			$endpoint = ($oAuthToken) ? '/api/login/plex_login' : '/api/login';
-			$options = $this->requestOptions($url, false, 60);
+			$options = $this->requestOptions($url, $this->getSSOTimeout());
 			$response = Requests::post($url . $endpoint, $headers, json_encode($data), $options);
 			if ($response->success) {
 				$user = json_decode($response->body, true)['user'];
 				$token = json_decode($response->body, true)['token'];
-				$this->writeLog('success', 'Petio Token Function - Grabbed token', $user['username']);
+				$this->setLoggerChannel('Petio')->info('Grabbed token');
 			} else {
 				if ($fallback) {
-					$this->writeLog('error', 'Petio Token Function - Petio did not return Token - Will retry using fallback credentials', $username);
+					$this->setLoggerChannel('Petio')->warning('Petio did not return Token - Will retry using fallback credentials');
 				} else {
-					$this->writeLog('error', 'Petio Token Function - Petio did not return Token', $username);
+					$this->setLoggerChannel('Petio')->warning('Petio did not return Token');
 				}
 			}
 		} catch (Requests_Exception $e) {
-			$this->writeLog('error', 'Petio Token Function - Error: ' . $e->getMessage(), $username);
+			$this->setLoggerChannel('Petio')->error($e);
 		}
 		if ($token) {
 			return $token;

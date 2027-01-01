@@ -3,7 +3,6 @@
 namespace Kryptonit3\Sonarr;
 
 use GuzzleHttp\Client;
-use Composer\Semver\Comparator;
 
 class Sonarr
 {
@@ -11,14 +10,16 @@ class Sonarr
     protected $apiKey;
     protected $httpAuthUsername;
     protected $httpAuthPassword;
+    public $options;
 
-    public function __construct($url, $apiKey, $type = 'sonarr', $httpAuthUsername = null, $httpAuthPassword = null)
+    public function __construct($url, $apiKey, $type = 'sonarr', $httpAuthUsername = null, $httpAuthPassword = null, $options = [])
     {
         $this->url = rtrim($url, '/\\'); // Example: http://127.0.0.1:8989 (no trailing forward-backward slashes)
 	    $this->apiKey = $apiKey;
 	    $this->type = strtolower($type);
         $this->httpAuthUsername = $httpAuthUsername;
-        $this->httpAuthPassword = $httpAuthPassword;
+	    $this->httpAuthPassword = $httpAuthPassword;
+	    $this->options = $options;
     }
 
     /**
@@ -68,6 +69,9 @@ class Sonarr
 		}
 	    if ( $this->type == 'lidarr' ) {
 		    $uriData['includeArtist'] = 'true';
+	    }
+	    if ( $this->type == 'sonarr' ) {
+		    $uriData['includeSeries'] = 'true';
 	    }
 	    $response = [
             'uri' => 'calendar',
@@ -335,8 +339,15 @@ class Sonarr
         $response = [
             'uri' => $uri,
             'type' => 'get',
-            'data' => []
+            'data' => [
+            	'includeUnknownSeriesItems' => 'false',
+	            'pageSize' => 1000
+            ]
         ];
+	    if ( $this->type == 'sonarr' ) {
+		    $response['data']['includeSeries'] = 'true';
+		    $response['data']['includeEpisode'] = 'true';
+	    }
 
         return $this->processRequest($response);
     }
@@ -583,7 +594,7 @@ class Sonarr
             'data' => []
         ];
 
-        return $this->preProcessRequest($response);
+        return $this->processRequest($response);
     }
 
     /**
@@ -594,7 +605,7 @@ class Sonarr
      */
     protected function _request(array $params)
     {
-        $client = new Client(['verify' => getCert()]);
+        $client = new Client($this->options);
         $options = [
             'headers' => [
                 'X-Api-Key' => $this->apiKey
@@ -648,16 +659,12 @@ class Sonarr
     protected function processRequest(array $request)
     {
 	    try {
-		    $versionCheck = $this->getSystemStatus();
-		    $versionCheck = json_decode($versionCheck, true);
-		    $versionCheck = (is_array($versionCheck) && array_key_exists('version', $versionCheck)) ? $versionCheck['version'] : '1.0';
-		    $compare = new Comparator;
 		    switch ($this->type){
 			    case 'sonarr':
-				    $versionCheck = '';
+				    $versionCheck = 'v3/';
 				    break;
 			    case 'radarr':
-			    	$versionCheck =  ($compare->lessThan('2.9.9', $versionCheck)) ? 'v3/' : '';
+			    	$versionCheck =  'v3/';
 			    	break;
 			    case 'lidarr':
 				    $versionCheck = 'v1/';
@@ -694,28 +701,6 @@ class Sonarr
         }
 
         return $response->getBody()->getContents();
-    }
-    protected function preProcessRequest(array $request)
-    {
-	    try {
-		    $response = $this->_request(
-			    [
-				    'uri' => $request['uri'],
-				    'type' => $request['type'],
-				    'data' => $request['data']
-			    ]
-		    );
-	    } catch ( \Exception $e ) {
-		    return json_encode(array(
-			    'error' => array(
-				    'msg' => $e->getMessage(),
-				    'code' => $e->getCode(),
-			    ),
-		    ));
-		
-		    exit();
-	    }
-	    return $response->getBody()->getContents();
     }
 
     /**

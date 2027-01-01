@@ -38,14 +38,14 @@ Do you have quite a bit of services running on your computer or server? Do you h
 - Custom tabs for your services
 - Customise the top bar by adding your own site logo or site name
 - Enable or disable iFrame for your tabs
-- Fail2ban support ([see wiki](https://docs.organizr.app/books/setup-features/page/fail2ban-integration))
+- Fail2ban support ([see wiki](https://docs.organizr.app/features/fail2ban-integration))
 - Fullscreen Support
 - Gravatar Support
 - Keyboard shortcut support (Check help tab in settings)
 - Login with Plex/Emby/LDAP or sFTP credentials
 - Mobile support
 - Multiple login support
-- Nginx Auth_Request support ([see wiki](https://docs.organizr.app/books/setup-features/page/serverauth))
+- Nginx Auth_Request support ([see wiki](https://docs.organizr.app/features/server-authentication))
 - Organizr login log viewer
 - Personalise any theme: Customise the look and feel of Organizr with access to the colour palette
 - Pin/Unpin sidebar
@@ -60,7 +60,7 @@ Do you have quite a bit of services running on your computer or server? Do you h
 
 ![OrganizrFeatReq](https://user-images.githubusercontent.com/16184466/53614286-a9b73480-3b96-11e9-8495-4944b85b1313.png)
 
-[![Feature Requests](http://feathub.com/causefx/Organizr?format=svg)](http://feathub.com/causefx/Organizr)
+[![Feature Requests]](https://vote.organizr.app/)
 
 ![OrganizrDocker](https://user-images.githubusercontent.com/16184466/53667702-fcdcc600-3c2e-11e9-8828-860e531e8096.png)
 
@@ -99,6 +99,10 @@ The optional parameters and GID and UID are described in the [readme](https://gi
 
 ![OrganizrSponsor](https://user-images.githubusercontent.com/16184466/53614287-a9b73480-3b96-11e9-9c8e-e32b4ae20c0d.png)
 
+### Seedboxes.cc 
+
+[![Seedboxes.cc](https://user-images.githubusercontent.com/16184466/154811062-201be154-6868-4a24-ade6-a26278935415.png)](https://www.seedboxes.cc)
+
 ### BrowserStack for allowing us to use their platform for testing
 
 [![BrowserStack](https://avatars2.githubusercontent.com/u/1119453?s=200&v=4g)](https://www.browserstack.com)
@@ -106,3 +110,23 @@ The optional parameters and GID and UID are described in the [readme](https://gi
 ### This project is supported by
 
 <img src="https://opensource.nyc3.cdn.digitaloceanspaces.com/attribution/assets/SVG/DO_Logo_horizontal_blue.svg" width="200px"></img>
+
+## Contributors
+
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://tronflix.app"><img src="https://avatars.githubusercontent.com/u/22502007?v=4?s=100" width="100px;" alt="Chris Yocum"/><br /><sub><b>Chris Yocum</b></sub></a><br /><a href="#test-tronyx" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="http://roxedus.dev"><img src="https://avatars.githubusercontent.com/u/7110194?v=4?s=100" width="100px;" alt="Roxedus"/><br /><sub><b>Roxedus</b></sub></a><br /><a href="#test-Roxedus" title="Tests">⚠️</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/HalianElf"><img src="https://avatars.githubusercontent.com/u/28244771?v=4?s=100" width="100px;" alt="HalianElf"/><br /><sub><b>HalianElf</b></sub></a><br /><a href="#test-HalianElf" title="Tests">⚠️</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+
+<!-- ALL-CONTRIBUTORS-LIST:END --

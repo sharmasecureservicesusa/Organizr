@@ -14,3 +14,5 @@ jobs:
           stale-issue-label: "no-issue-activity"
           days-before-stale: 15
           days-before-close: 90
+          exempt-issue-labels: "bypass-activity"
+          exempt-pr-labels: "bypass-activity"

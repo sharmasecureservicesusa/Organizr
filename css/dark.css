@@ -1550,7 +1550,7 @@ table.dataTable thead .sorting:after {
 .panel-info .panel-heading {
     border-color: #2cabe3;
     color: #fff;
-    background-color: #2cabe3;
+    background-color: #232323;
 }
 .panel-blue .panel-heading a,
 .panel-info .panel-heading a {
@@ -3127,7 +3127,7 @@ ul.common li a:hover {
     display: table;
 }
 .vtabs .tabs-vertical {
-    width: 150px;
+    min-width: 150px;
     border-right: 1px solid rgba(120, 130, 140, 0.13);
     display: table-cell;
     vertical-align: top;
@@ -16172,6 +16172,7 @@ ul.pro-amenities li span i {
 @media (max-width: 480px) {
     .vtabs .tabs-vertical {
         width: auto;
+        min-width: 100px;
     }
     .stat-item {
         padding-right: 0;
@@ -16665,4 +16666,11 @@ tr.jsgrid-header-row th {
 }
 .jsgrid-selected-row td {
     background: #232323 !important;
+}
+.orgLogDiv select:focus, .orgLogDiv input:focus {
+    box-shadow: none;
+    border-color: #96a2b4;
+}
+.orgLogDiv select, .orgLogDiv input {
+    border: 1px solid rgba(120,130,140,0.2);
 }
